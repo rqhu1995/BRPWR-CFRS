@@ -1,0 +1,76 @@
+# Build artifacts
+build/
+build-*/
+*.o
+*.a
+*.so
+*.dylib
+*.lib
+*.exe
+*.out
+*.app
+*.gch
+*.pch
+*.obj
+
+# CMake generated files
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+cmake-build-*/
+
+# FetchContent / runtime caches
+.cache/
+cache/
+
+# Results & experiment outputs
+results/
+Solutions/
+eudf_matrices/
+
+# Logs
+logs/
+experiment_logs/
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+*.egg
+dist/
+*.whl
+.eggs/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE / editor
+.vscode/
+.cursor/
+.idea/
+.vs/
+.cache/
+.clangd
+.clang-format
+*.swp
+*.swo
+*~
+*.user
+
+# AI assistant artifacts
+.specstory/
+.claude/
+.cursorignore
+.cursorindexingignore
+
+# OS-specific
+.DS_Store
+Thumbs.db
