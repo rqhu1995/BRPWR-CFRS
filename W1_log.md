@@ -488,11 +488,65 @@ Paper 1 pre-existing bugs 三个已修(见前面 Bug #1/#2/#3),routing refactor 
 | T3.1–T3.2 | ✓ | placeholders + 目录 |
 | **Bug #1/#2/#3** | ✓ | Paper 1 pre-existing UB 三处修完(2026-04-22) |
 | **Routing refactor R1-R7** | ✓ | 系统性重构完成(2026-04-22,见上节) |
-| D1 | ⏸ | **next action** — bug 已修可跑;需写 cluster sampler + driver |
-| D2 | ⏸ | D1 输出的 diagnostic pass,不需独立跑 |
+| D1 | ✓ | 2026-04-22 完成;8 × 5 = 40 runs all PASS(见下节) |
+| D2 | ✓ | 2026-04-22 完成;0/40 invariant violations(同 D1 driver 内嵌) |
 | D3 | — | W2 scope(E-ATS 实现后) |
 | D4 | ✓ | Kaspi 2017 直接回答,不需实验 |
 
-**W1 剩余交付物:** D1 + D2 两份实验报告,写入 `paper3/experiments/validation/d{1,2}_*/report.md`。D1 需要新写 cluster sampler + driver 脚本(0.5–1 天)。D1 输出齐后 D2 是纯 diagnostic,不额外跑。
+---
 
-200 站 base instance 已确认在 `BRPWR-HGSADC-SBC/Instances/200_1/`,d1/d2 experiment 目录已建好。
+## D1 / D2 运行(2026-04-22 完成)
+
+**Setup 偏离:** v1 plan 原设计是 20 disjoint × 40 = 800 station-slot,但 200 站 base instance 不够。和 user 确认"cluster disjointness 是项目基本原则",缩配置为 **8 disjoint × 25 = 200(精确 partition)× 5 seeds = 40 runs**。更大的 800 站 instance 生成放到 W3+ roadmap。
+
+**Driver:** `experiments/validation/d1_small_cluster_stability/d1_runner.cpp`。单一 C++ 可执行,同时产出 D1 质量指标 CSV 和 D2 invariant 检查 CSV。
+
+- 加载 base 200_1 Instance(file-based ctor)
+- `partitionClusters(200, 8, 25, seed=42)`:shuffled 1..200,切 8 份,每份排序
+- `makeSubInstance(base, cs)`:25 站子集 → (K+1)×(K+1) dist_mtx + 26-entry networkInfo + dissatTable + 2 priority tables → T1.3 in-memory ctor
+- Per cluster × per seed(100-104):
+  - `SolverConfig` cfg:1 truck、1 repairer、cap 25、repair 300s、load 60s、routeTimeBudget 3600s、gaTimeLimit 60s
+  - `Solve(subInstance, cfg)` 返回 `Individual best`
+  - 记 wall-clock / obj / feasible / termination(timeout vs no-improvement)
+  - 同时跑 4 项 D2 invariant 检查
+
+**D1 pass criteria(all PASS):**
+
+| 准则 | 结果 | 要求 |
+|---|---:|---|
+| cluster-median solve time | **0.301 s** | < 20 s ✅ |
+| max per-cluster obj std % | **0.16 %** | < 5 % ✅ |
+| feasibility | **40 / 40** | = 40 ✅ |
+
+**Per-cluster 明细:**
+
+| cluster | med_time | obj_mean | std % | feasible |
+|---:|---:|---:|---:|---:|
+| 0 | 0.390s | 902.148 | 0.16% | 5/5 |
+| 1 | 0.236s | 1080.949 | 0.06% | 5/5 |
+| 2 | 0.285s | 812.437 | 0.00% | 5/5 |
+| 3 | 0.321s | 621.595 | 0.00% | 5/5 |
+| 4 | 0.300s | 1279.264 | 0.00% | 5/5 |
+| 5 | 0.280s | 651.722 | 0.00% | 5/5 |
+| 6 | 0.301s | 959.988 | 0.00% | 5/5 |
+| 7 | 0.332s | 666.454 | 0.00% | 5/5 |
+
+6/8 cluster 的 5 个 seed 产出完全相同 obj(std=0),GA 在 25 站规模上基本 deterministic。40 run 全部 no_improvement 终止,无人撞 60s wall-clock。
+
+**D2 pass:** 0/40 invariant violations。4 项检查全过:
+- (1) sub-Instance `dist_mtx` shape = 26 × 26 ✓
+- (2) 所有 truck/repairer route 均 depot-bookended(`scheme[0].station == 0 && scheme.back().station == 0`)✓
+- (3) 所有 route node station ∈ [0, K]✓
+- (4) 无 depot EUDF 查询(proxy:`eval.dissatisfactions.size() == K` on feasible)✓
+
+**结论:**
+- W1 至此闭环。T1.3 in-memory ctor 和 glue serialization 逻辑正确,未来 `paper3/pipeline/glue/cluster_serializer.py` 的完整实现以 `d1_runner::makeSubInstance` 为模板。
+- 25 站集群 solver latency 0.3s,Stage B 20 并发毫无压力。如果 W2 pipeline 时序显示有余裕,可进一步紧 `nbIterNoImp` 或 `gaTimeLimit`。
+- 更大 base instance(800 站)在 W3+ roadmap,不阻塞 dissertation v1。
+
+**Artifacts:**
+- `experiments/validation/d1_small_cluster_stability/report.md` — D1 报告
+- `experiments/validation/d1_small_cluster_stability/d1_results.csv` — 40 行质量指标
+- `experiments/validation/d1_small_cluster_stability/d1_cluster_samples.csv` — 8 × 25 = 200 行 `(cluster_id, rank, global_station_id)`
+- `experiments/validation/d1_small_cluster_stability/d2_diagnostics.csv` — 40 行 × 4 invariant 列
+- `experiments/validation/d2_depot_handling/report.md` — D2 报告
