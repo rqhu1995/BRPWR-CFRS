@@ -82,7 +82,7 @@ hgsadc_sbc/
 **Smoke 观察(仅 T1.2 作为副产品):**
 - CLI `-idir /abs/path -ns 10 -i 1` 能正确加载 instance,Genetic 启动成功。
 - **但 Debug build 下 10 站 instance 在 "BUILDING INITIAL POPULATION" 阶段触发 `_GLIBCXX_ASSERTIONS` 崩溃:** `vector::operator[]` index out of bounds,栈里是 LS operators 列表(`std::pair<std::function<...>, std::string>`)。
-- 这是 **Paper 1 原代码的 pre-existing bug/UB**,与 T0.4/T1.1/T1.2 改动无关(algorithm 内部文件未被触及)。Release build 可能不崩(`_GLIBCXX_ASSERTIONS` 关闭)。
+- 这是 **Paper 1 原代码的 pre-existing 越界 bug**,与 T0.4/T1.1/T1.2 改动无关(algorithm 内部文件未被触及)。Release build 可能不崩(`_GLIBCXX_ASSERTIONS` 关闭)。
 - **Action:** 推迟到 T1.9 smoke test 时解决 —— 届时要么用 Release build,要么定位 LS operators vector 的 size 错配。
 - 留作给 user 的 flag。
 
@@ -138,11 +138,11 @@ EduOp edu_op = move_list[index].first;
 move_list.erase(move_list.begin() + index);  // ← 先删了
 ...
 while (...) {
-  executeAndDisplayMove(edu_op, educated_ind, move_list[index].second);  // ← UB:erase 后 move_list[index] 越界
+  executeAndDisplayMove(edu_op, educated_ind, move_list[index].second);  // ← 越界:erase 后 move_list[index] 读过界
   ...
 }
 ```
-当 `index == size - 1` 且 outer loop 走入 inner while(第一次 move 改进了 obj)时,`move_list[index]` 读超过 end()。Debug `_GLIBCXX_ASSERTIONS` 精确抓;Release 下 UB,多数 core dump。
+当 `index == size - 1` 且 outer loop 走入 inner while(第一次 move 改进了 obj)时,`move_list[index]` 读超过 end()。Debug `_GLIBCXX_ASSERTIONS` 精确抓;Release 下越界读多数触发 core dump。
 
 **修复:** erase 之前 cache `.second`:
 ```cpp
@@ -174,7 +174,7 @@ if (newScheme.size() < 2) { return; }
 ```cpp
 if (route[0] == 0 && route[1] == 0 && route.size() == 2) { continue; }
 ```
-short-circuit 顺序错:先访问 `route[0]`、`route[1]`,再检查 `route.size() == 2`。当 `route.size() < 2` 时 `route[0]` 或 `route[1]` 越界。Debug `_GLIBCXX_ASSERTIONS` 抓到;Release 下 silent UB 多数跑过去(但时序差异下偶发 crash)。
+short-circuit 顺序错:先访问 `route[0]`、`route[1]`,再检查 `route.size() == 2`。当 `route.size() < 2` 时 `route[0]` 或 `route[1]` 越界。Debug `_GLIBCXX_ASSERTIONS` 抓到;Release 下静默读越界多数没触发 crash(但时序差异下偶发 core dump)。
 
 **修复:** size 检查放 short-circuit 最前:
 ```cpp
@@ -194,7 +194,7 @@ if (route.size() == 2 && route[0] == 0 && route[1] == 0) { continue; }
 | paper3 Debug(build,with hook) | 20/20 ✓ |
 | paper3 library smoke(`Solve()`) | ✓ obj=262.17 |
 
-所有 build 类型全部跑通;UB 已消。
+所有 build 类型全部跑通;越界问题全部消除。
 
 ### 诊断过程
 
@@ -486,7 +486,7 @@ Paper 1 pre-existing bugs 三个已修(见前面 Bug #1/#2/#3),routing refactor 
 | T1.9 | ✓ | smoke obj=262.17 / 314 iter,一致基线 |
 | T2.1–T2.3 | ✓ | stubs;T2.2 full impl,T2.1/T2.3 签名(W2 实体实现) |
 | T3.1–T3.2 | ✓ | placeholders + 目录 |
-| **Bug #1/#2/#3** | ✓ | Paper 1 pre-existing UB 三处修完(2026-04-22) |
+| **Bug #1/#2/#3** | ✓ | Paper 1 pre-existing 越界 bug 三处修完(2026-04-22;#1/#2 是 iterator / vector 读越界,#3 是 short-circuit 顺序错导致的 index 越界) |
 | **Routing refactor R1-R7** | ✓ | 系统性重构完成(2026-04-22,见上节) |
 | D1 | ✓ | 2026-04-22 完成;8 × 5 = 40 runs all PASS(见下节) |
 | D2 | ✓ | 2026-04-22 完成;0/40 invariant violations(同 D1 driver 内嵌) |
