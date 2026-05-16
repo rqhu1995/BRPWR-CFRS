@@ -16,6 +16,8 @@ HgsParams makeHgsParams(const AlgorithmConfig &algo) {
     hgs.penaltyCapacity = static_cast<double>(algo.penaltyCapacity);
     hgs.itEDU = algo.itEDU;
     hgs.gaTimeLimit = algo.gaTimeLimit;
+    hgs.initPopFactor = algo.initPopFactor;
+    hgs.skipInitRepair = algo.skipInitRepair;
     return hgs;
 }
 

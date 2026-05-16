@@ -18,7 +18,7 @@
 // of T0/T1 refactoring. Build success alone validates T1.8 + T1.4.
 
 int main(int argc, char *argv[]) {
-    const std::string instanceDir = (argc > 1) ? argv[1] : "../../BRPWR-HGSADC-SBC/Instances";
+    const std::string instanceDir = (argc > 1) ? argv[1] : "../../BRPWR-HGSADC-SBC/Instances_h5";
     const int nbStns = (argc > 2) ? std::stoi(argv[2]) : 10;
     const int nbInst = (argc > 3) ? std::stoi(argv[3]) : 1;
 

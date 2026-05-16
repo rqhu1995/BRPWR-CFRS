@@ -53,9 +53,11 @@ double ComputeFirstMarginalDeficit(
 
 }  // namespace
 
-void EdgeScoreCache::Initialize(std::span<const core::Station> stations,
-                                const std::function<double(int, int)>& udf_at,
-                                double t_load) {
+void EdgeScoreCache::Initialize(
+    std::span<const core::Station> stations,
+    const std::function<double(int, int)>& udf_at,
+    const std::function<double(int, int, int)>& udf_at_pb, double t_load,
+    double t_repair) {
   const int num_stations = static_cast<int>(stations.size());
 
   // Step 1: Classify stations and compute first marginals
@@ -73,6 +75,38 @@ void EdgeScoreCache::Initialize(std::span<const core::Station> stations,
       first_marginals_[i] = ComputeFirstMarginalDeficit(i, station, udf_at);
     }
     // Balanced stations (surplus=0, deficit=0) are ignored
+  }
+
+  // Paper 3: broken pickup and repair 1D score arrays.
+  // Sentinel station_id = -1 means "not a candidate".
+  broken_pickup_by_station_.assign(
+      num_stations, SingleStationCandidate{-1, 0, 0.0});
+  repair_by_station_.assign(num_stations, SingleStationCandidate{-1, 0, 0.0});
+  for (int i = 1; i < num_stations; ++i) {
+    const auto& station = stations[i];
+    const int b_i = station.BrokenCount();
+    if (b_i <= 0) {
+      continue;
+    }
+    // Broken pickup: removing one broken bike from station i changes its
+    // state from (p, b) to (p, b-1), with marginal F(p, b) - F(p, b-1).
+    // Score = marginal / (2 t_load) — the load+unload time cost.
+    const int p_i = station.x_current;
+    const double broken_marginal =
+        udf_at_pb(i, p_i, b_i) - udf_at_pb(i, p_i, b_i - 1);
+    const double pickup_score =
+        (t_load > 0.0) ? broken_marginal / (2.0 * t_load) : 0.0;
+    broken_pickup_by_station_[i] =
+        SingleStationCandidate{i, b_i, pickup_score};
+
+    // Repair: (p, b) → (p+1, b-1). Score ≈ deficit marginal / t_repair.
+    // Only meaningful when Deficit() > 0 (禁多修 enforced by quantity cap).
+    if (station.Deficit() > 0) {
+      const double delta_deficit = ComputeFirstMarginalDeficit(i, station, udf_at);
+      const int cap = std::min(b_i, station.Deficit());
+      const double score = (t_repair > 0.0) ? delta_deficit / t_repair : 0.0;
+      repair_by_station_[i] = SingleStationCandidate{i, cap, score};
+    }
   }
 
   num_surplus_ = static_cast<int>(surplus_station_ids_.size());
@@ -239,6 +273,54 @@ std::vector<ats_utils::EdgeData> EdgeScoreCache::GetEdgesForCluster(
     });
   }
 
+  return result;
+}
+
+std::vector<EdgeScoreCache::SingleStationCandidate>
+EdgeScoreCache::GetBrokenPickupCandidates(
+    const std::unordered_set<int>& cluster_station_set) const {
+  std::vector<SingleStationCandidate> result;
+  if (!initialized_) {
+    return result;
+  }
+  result.reserve(cluster_station_set.size());
+  for (int station_id : cluster_station_set) {
+    if (station_id < 0 ||
+        station_id >= static_cast<int>(broken_pickup_by_station_.size())) {
+      continue;
+    }
+    const auto& c = broken_pickup_by_station_[station_id];
+    if (c.station_id >= 0 && c.capacity > 0) {
+      result.push_back(c);
+    }
+  }
+  std::ranges::sort(result,
+                    [](const SingleStationCandidate& a,
+                       const SingleStationCandidate& b) { return a.score > b.score; });
+  return result;
+}
+
+std::vector<EdgeScoreCache::SingleStationCandidate>
+EdgeScoreCache::GetRepairCandidates(
+    const std::unordered_set<int>& cluster_station_set) const {
+  std::vector<SingleStationCandidate> result;
+  if (!initialized_) {
+    return result;
+  }
+  result.reserve(cluster_station_set.size());
+  for (int station_id : cluster_station_set) {
+    if (station_id < 0 ||
+        station_id >= static_cast<int>(repair_by_station_.size())) {
+      continue;
+    }
+    const auto& c = repair_by_station_[station_id];
+    if (c.station_id >= 0 && c.capacity > 0 && c.score > 0.0) {
+      result.push_back(c);
+    }
+  }
+  std::ranges::sort(result,
+                    [](const SingleStationCandidate& a,
+                       const SingleStationCandidate& b) { return a.score > b.score; });
   return result;
 }
 

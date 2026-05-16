@@ -34,17 +34,36 @@ class EdgeScoreCache {
     double score;
   };
 
+  // Paper 3: single-station candidate for broken pickup or repair
+  struct SingleStationCandidate {
+    int station_id;
+    int capacity;   // for broken pickup: b_i; for repair: min(b_i, deficit_i)
+    double score;   // ΔEUDF / Δtime (units: EUDF-drop per second)
+  };
+
   EdgeScoreCache() = default;
 
   /**
    * Initialize the cache by pre-computing all edge scores.
    *
+   * Usable scores: Δ¹(usable) / (2 t_load), 2D matrix indexed by surplus/deficit.
+   * Broken pickup scores (Paper 3): Δ¹(broken) / (2 t_load), 1D per station.
+   * Repair scores (Paper 3): Δ¹(repair) / t_repair, 1D per station.
+   *
    * @param stations All stations in the network
-   * @param udf_at UDF lookup function: udf_at(station_id, inventory)
+   * @param udf_at 2-arg UDF lookup: udf_at(station_id, p), evaluating
+   *        F at the station's actual b_current. Used for surplus/deficit
+   *        marginals in p-direction (b held fixed during these moves).
+   * @param udf_at_pb 3-arg UDF lookup: udf_at_pb(station_id, p, b). Used
+   *        for broken-pickup scoring, which needs F at b vs b−1 for the
+   *        same station.
    * @param t_load Time to load/unload one bike
+   * @param t_repair Time to repair one bike (Paper 3; see Parameters)
    */
   void Initialize(std::span<const core::Station> stations,
-                  const std::function<double(int, int)>& udf_at, double t_load);
+                  const std::function<double(int, int)>& udf_at,
+                  const std::function<double(int, int, int)>& udf_at_pb,
+                  double t_load, double t_repair);
 
   /**
    * Save pre-computed cache to a binary file.
@@ -81,6 +100,14 @@ class EdgeScoreCache {
   std::vector<ats_utils::EdgeData> GetEdgesForCluster(
       const std::unordered_set<int>& cluster_station_set,
       int max_edges = -1) const;
+
+  // Paper 3: Get broken pickup candidates in cluster, sorted by score desc.
+  std::vector<SingleStationCandidate> GetBrokenPickupCandidates(
+      const std::unordered_set<int>& cluster_station_set) const;
+
+  // Paper 3: Get repair candidates in cluster, sorted by score desc.
+  std::vector<SingleStationCandidate> GetRepairCandidates(
+      const std::unordered_set<int>& cluster_station_set) const;
 
   // Check if cache is initialized
   bool IsInitialized() const noexcept { return initialized_; }
@@ -125,6 +152,12 @@ class EdgeScoreCache {
   // Maps station_id -> matrix index (-1 if not surplus/deficit)
   std::vector<int> surplus_id_to_idx_;  // station_id -> row index in matrix
   std::vector<int> deficit_id_to_idx_;  // station_id -> col index in matrix
+
+  // === Paper 3: broken-pickup and repair 1D score arrays ===
+  // Indexed by station_id (same layout as first_marginals_).
+  std::vector<SingleStationCandidate> broken_pickup_by_station_;
+  std::vector<SingleStationCandidate> repair_by_station_;
+  // Sentinel for "not a candidate": SingleStationCandidate{-1, 0, 0.0}
 
   // Build the 2D matrix from edge list
   void BuildEdgeMatrix();

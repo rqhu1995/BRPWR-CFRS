@@ -4,6 +4,11 @@ target_include_directories(hgsadc_sbc_lib PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
+target_link_libraries(hgsadc_sbc_lib PUBLIC HighFive)
+
+# Required so the static lib can be linked into the pybind11 shared module.
+set_target_properties(hgsadc_sbc_lib PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 add_executable(hgsadc_sbc main.cpp)
 
 target_link_libraries(hgsadc_sbc PRIVATE hgsadc_sbc_lib)

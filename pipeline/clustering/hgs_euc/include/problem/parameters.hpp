@@ -17,6 +17,8 @@ class Parameters {
   double GetDepotLongitude() const { return depot_longitude_; }
   int GetTimeBudget() const { return time_budget_; }
   double GetLoadTime() const { return load_time_; }
+  double GetRepairTime() const { return repair_time_; }
+  double GetRepairerTimeMultiplier() const { return repairer_time_multiplier_; }
   int GetVehicleCapacity() const { return vehicle_capacity_; }
   double GetAlpha() const { return alpha_; }
   double GetGamma() const { return gamma_; }
@@ -58,6 +60,10 @@ class Parameters {
   void SetNumOfClusters(const int v) { num_of_clusters_ = v; }
   void SetTimeBudget(const int v) { time_budget_ = v; }
   void SetLoadTime(const double v) { load_time_ = v; }
+  void SetRepairTime(const double v) { repair_time_ = v; }
+  void SetRepairerTimeMultiplier(const double v) {
+    repairer_time_multiplier_ = v;
+  }
   void SetVehicleCapacity(const int v) { vehicle_capacity_ = v; }
   void SetAlpha(const double v) { alpha_ = v; }
   void SetGamma(const double v) { gamma_ = v; }
@@ -91,17 +97,20 @@ class Parameters {
   static std::string ResolveProjectPath(const std::string& relative_path);
   bool is_test_executable_ = false;
 
-  // All time values are in MINUTES (matching duration matrix convention),
-  // except time_limit_ and max_education_time_ which are in SECONDS.
+  // All time values are in SECONDS after Tier B-0 unification (2026-04-23).
+  // Previously Paper 2 used minutes; HDF5 instance files carry seconds in
+  // /time_matrix (@units_time="seconds") and config defaults match.
 
-  std::string station_data_path_ = "../data/station.csv";
-  std::string duration_matrix_path_ = "../data/duration_matrix.csv";
+  std::string station_data_path_ = "../data/station.h5";
+  std::string duration_matrix_path_ = "../data/duration_matrix.h5";
   int num_of_stations_ = 10;
   int num_of_clusters_ = 10;
   double depot_latitude_ = 40.746589;
   double depot_longitude_ = -73.943400;
-  int time_budget_ = 120;
-  double load_time_ = 1.0;
+  int time_budget_ = 7200;                   // seconds (= 120 minutes)
+  double load_time_ = 60.0;                  // seconds (= 1 minute per bike)
+  double repair_time_ = 300.0;               // seconds (MILP default)
+  double repairer_time_multiplier_ = 1.68;   // repairer travel time = truck × 1.68
   int vehicle_capacity_ = 20;
   double alpha_ = 0.5;
   double gamma_ = 1.0;

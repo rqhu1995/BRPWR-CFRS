@@ -7,14 +7,14 @@
 #include "hgs/hgs_algorithm.hpp"
 #include "problem/bike_clustering_problem.hpp"
 #include "problem/parameters.hpp"
-#include "utils/cluster_exporter.hpp"
+#include "utils/clusters_json_exporter.hpp"
 #include "utils/timer_utils.hpp"
 #include <cxxopts.hpp>
 
 using brpclust::core::Solution;
 using brpclust::hgs::HGSAlgorithm;
 using brpclust::problem::BikeClusteringProblem;
-using brpclust::utils::ClusterExporter;
+using brpclust::utils::ClustersJsonExporter;
 using brpclust::utils::Timer;
 
 int main(int argc, char** argv) {
@@ -253,33 +253,31 @@ int main(int argc, char** argv) {
                  static_cast<int>(best.clusters[i].station_ids.size()));
     }
 
-    // Export clusters for BRP solver if requested
+    // Export clusters for Stage B (HGSADC-SBC) if requested.
+    // Tier C-1: single clusters.json per run — station/duration/dissat data
+    // is sliced from the source HDF5 by the Python driver, no need to dump
+    // it again here.
     const bool should_export =
         result.count("export") || std::getenv("EXPORT_CLUSTERS");
     if (should_export) {
       stage_timer.Reset();
-      ClusterExporter::ExportConfig export_config;
-      export_config.output_dir = result["export-dir"].as<std::string>();
+      std::string export_dir = result["export-dir"].as<std::string>();
       if (const char* env_dir = std::getenv("EXPORT_DIR")) {
-        export_config.output_dir =
-            env_dir;  // Environment variable takes priority
+        export_dir = env_dir;
       }
-      export_config.clustering_time_sec = hgs_time;
-      export_config.clustering_objective = best_objective;
-      export_config.time_budget = params.GetTimeBudget();
-      export_config.vehicle_capacity = params.GetVehicleCapacity();
-      export_config.load_time = params.GetLoadTime();
-      export_config.unload_time = params.GetLoadTime();
-      // Include original data paths for BRP solver to use asymmetric matrix
-      export_config.original_station_data_path = params.GetStationDataPath();
-      export_config.original_duration_matrix_path =
-          params.GetDurationMatrixPath();
 
-      std::string run_dir =
-          ClusterExporter::Export(best, *problem, export_config);
+      ClustersJsonExporter::Config export_config;
+      export_config.output_path = export_dir + "/clusters.json";
+      export_config.instance_h5 = params.GetStationDataPath();
+      export_config.seed = params.GetRandomSeed();
+      export_config.objective = best_objective;
+      export_config.iterations = hgs.GetCurrentIteration();
+      export_config.clustering_time_sec = hgs_time;
+
+      ClustersJsonExporter::Export(best, params, export_config);
       fmt::print("[PROFILE][main] Cluster export: {:.3f}s\n",
                  stage_timer.ElapsedSeconds());
-      fmt::print("Cluster data exported to: {}\n", run_dir);
+      fmt::print("Clusters exported to: {}\n", export_config.output_path);
     }
 
     fmt::print("[PROFILE][main] End-to-end runtime: {:.3f}s\n",

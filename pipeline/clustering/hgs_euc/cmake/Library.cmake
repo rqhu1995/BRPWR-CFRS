@@ -11,11 +11,23 @@ target_include_directories(BRP-model PUBLIC
 # Set language properties for C files
 set_source_files_properties(src/utils/ini.c PROPERTIES LANGUAGE C)
 
+# Required so the static lib can be linked into the pybind11 shared module
+# (Tier C-0).
+set_target_properties(BRP-model PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 # Link main library with required libraries
 target_link_libraries(BRP-model PUBLIC
     # nlohmann_json::nlohmann_json
     cxxopts::cxxopts
-    fmt::fmt)
+    fmt::fmt
+    HighFive)
+
+# Propagate OpenMP as a PUBLIC link dep so consumers (notably the pybind11
+# shared module under python_bindings/) inherit -fopenmp and -lgomp. Without
+# this, the shared module loses OMP symbols like omp_get_thread_num at import.
+if(TARGET OpenMP::OpenMP_CXX)
+    target_link_libraries(BRP-model PUBLIC OpenMP::OpenMP_CXX)
+endif()
 # Add main executable
 add_executable(BRP-cluster main.cpp)
 

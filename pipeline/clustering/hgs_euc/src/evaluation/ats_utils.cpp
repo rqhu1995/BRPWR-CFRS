@@ -365,7 +365,7 @@ std::pair<std::vector<core::Transfer>, double> BuildTransfersFromCandidates(
     if (test_total_time <= time_budget) {
       // Accept this transfer
       accepted_transfers.push_back(
-          core::Transfer{surplus_id, deficit_id, quantity});
+          core::Transfer::MakeUsable(surplus_id, deficit_id, quantity));
 
       active_stations.insert(surplus_id);
       active_stations.insert(deficit_id);
@@ -554,7 +554,7 @@ std::pair<std::vector<core::Transfer>, double> BuildTransfersFromCandidates(
     if (test_total_time <= time_budget) {
       // Accept this residual transfer
       accepted_transfers.push_back(
-          core::Transfer{best_surplus, best_deficit, quantity});
+          core::Transfer::MakeUsable(best_surplus, best_deficit, quantity));
 
       // Mark stations as active and commit travel time updates
       if (!active_stations.contains(best_surplus)) {
@@ -737,7 +737,7 @@ BuildTransfersFromCandidatesSinglePass(
     if (accepted) {
       // Accept this transfer - commit the state
       accepted_transfers.push_back(
-          core::Transfer{surplus_id, deficit_id, quantity});
+          core::Transfer::MakeUsable(surplus_id, deficit_id, quantity));
 
       active_stations.insert(surplus_id);
       active_stations.insert(deficit_id);

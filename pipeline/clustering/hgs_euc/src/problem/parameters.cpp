@@ -105,8 +105,9 @@ void Parameters::LoadFromFile(const std::string& config_path) {
       get_double("Problem-Definition", "depot_latitude", 40.746589);
   depot_longitude_ =
       get_double("Problem-Definition", "depot_longitude", -73.943400);
-  time_budget_ = get_int("Problem-Definition", "time_budget", 120);
-  load_time_ = get_double("Problem-Definition", "load_time", 1.0);
+  // Tier B-0: all times now in seconds.
+  time_budget_ = get_int("Problem-Definition", "time_budget", 7200);
+  load_time_ = get_double("Problem-Definition", "load_time", 60.0);
   vehicle_capacity_ = get_int("Problem-Definition", "vehicle_capacity", 20);
 
   // ===========================================================================

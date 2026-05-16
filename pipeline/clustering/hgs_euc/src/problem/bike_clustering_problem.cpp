@@ -1,20 +1,18 @@
 #include "problem/bike_clustering_problem.hpp"
 
 #include <fmt/format.h>
+#include <highfive/H5File.hpp>
 
 #include <algorithm>
 #include <cassert>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <filesystem>
-#include <fstream>
 #include <limits>
 #include <set>
-#include <sstream>
 #include <stdexcept>
 #include <string>
-#include <string_view>
-#include <unordered_map>
 #include <vector>
 
 #include "core/station.hpp"
@@ -31,213 +29,142 @@ BikeClusteringProblem::BikeClusteringProblem(Parameters params)
 
 void BikeClusteringProblem::LoadStationData(
     const std::string& station_data_path) {
-  std::string file_name =
-      fmt::format("{}/station_data.csv", station_data_path);
+  // Tier B-0: station_data_path is the unified HDF5 instance file (schema v1).
+  fmt::print("Loading station data from h5: {}\n", station_data_path);
 
-  fmt::print("Loading Station data from: {}\n", file_name);
-  std::ifstream file(file_name);
-  if (!file.is_open()) {
-    throw std::runtime_error("Cannot open station file: " + file_name);
-  }
+  HighFive::File file(station_data_path, HighFive::File::ReadOnly);
+
+  const int num_stations = params_.GetNumOfStations();
+
+  std::vector<std::string> station_ids;
+  std::vector<std::string> names;
+  std::vector<double> latitudes;
+  std::vector<double> longitudes;
+  std::vector<int> capacities;
+  std::vector<int> current_usable;
+  std::vector<int> target_usable;
+  std::vector<int> current_broken;
+  file.getDataSet("/stations/station_id").read(station_ids);
+  file.getDataSet("/stations/name").read(names);
+  file.getDataSet("/stations/latitude").read(latitudes);
+  file.getDataSet("/stations/longitude").read(longitudes);
+  file.getDataSet("/stations/capacity").read(capacities);
+  file.getDataSet("/stations/current_usable").read(current_usable);
+  file.getDataSet("/stations/target_usable").read(target_usable);
+  file.getDataSet("/stations/current_broken").read(current_broken);
+
+  // Depot coordinates: prefer h5 values, fall back to Parameters config if NaN.
+  double depot_lat;
+  double depot_lon;
+  file.getDataSet("/depot/latitude").read(depot_lat);
+  file.getDataSet("/depot/longitude").read(depot_lon);
+  if (std::isnan(depot_lat)) depot_lat = params_.GetDepotLatitude();
+  if (std::isnan(depot_lon)) depot_lon = params_.GetDepotLongitude();
+
+  // Bivariate EUDF table: shape [N, C_max+1, C_max+1], NaN sentinel.
+  std::vector<std::vector<std::vector<double>>> dissat_stack;
+  file.getDataSet("/eudf/dissat_table").read(dissat_stack);
 
   stations_.clear();
-  udf_values_.clear();
-  stations_.reserve(static_cast<std::size_t>(params_.GetNumOfStations()) + 1);
-  udf_values_.reserve(static_cast<std::size_t>(params_.GetNumOfStations()) + 1);
+  dissat_table_.clear();
+  stations_.reserve(static_cast<std::size_t>(num_stations) + 1);
+  dissat_table_.reserve(static_cast<std::size_t>(num_stations) + 1);
 
-  // Insert depot as index 0
+  // Index 0: depot — 1×1 stub (UdfAt guards depot lookups regardless).
   {
     StationParams depot;
     depot.sys_id = "depot";
     depot.index_id = 0;
     depot.address = "depot";
-    depot.coord.latitude = params_.GetDepotLatitude();
-    depot.coord.longitude = params_.GetDepotLongitude();
+    depot.coord.latitude = depot_lat;
+    depot.coord.longitude = depot_lon;
     depot.capacity = std::numeric_limits<int>::max();
     depot.x_current = std::numeric_limits<int>::max();
     depot.x_star = std::numeric_limits<int>::max();
+    depot.b_current = 0;
     stations_.emplace_back(depot);
-    udf_values_.push_back(std::vector<double>{0.0});  // fake row for depot
+    dissat_table_.push_back({{0.0}});
   }
 
-  std::string line;
-  int station_count = 1;  // start after depot
+  const int n_in_file = static_cast<int>(capacities.size());
+  const int load_count = std::min(num_stations, n_in_file);
 
-  // Skip header
-  std::getline(file, line);
+  for (int i = 0; i < load_count; ++i) {
+    StationParams sp;
+    sp.sys_id = station_ids[static_cast<std::size_t>(i)];
+    sp.index_id = i + 1;
+    sp.address = names[static_cast<std::size_t>(i)];
+    sp.coord.latitude = latitudes[static_cast<std::size_t>(i)];
+    sp.coord.longitude = longitudes[static_cast<std::size_t>(i)];
+    sp.capacity = capacities[static_cast<std::size_t>(i)];
+    sp.x_current = current_usable[static_cast<std::size_t>(i)];
+    sp.x_star = target_usable[static_cast<std::size_t>(i)];
+    sp.b_current = current_broken[static_cast<std::size_t>(i)];
+    stations_.emplace_back(sp);
 
-  while (std::getline(file, line) &&
-         station_count <= params_.GetNumOfStations()) {
-    std::stringstream ss(line);
-    std::string token;
-    std::vector<std::string> tokens;
-    tokens.reserve(16);
-
-    while (std::getline(ss, token, ',')) {
-      if (token.empty()) {
-        break;
+    // Tier B: store full bivariate F_i(p, b). Take a copy of this station's
+    // slab from the h5-loaded stack, replace any NaN cells (infeasible
+    // p+b > capacity) with 0.0, and move into dissat_table_.
+    auto slab_copy = dissat_stack[static_cast<std::size_t>(i)];
+    for (auto& row : slab_copy) {
+      for (auto& v : row) {
+        if (std::isnan(v)) v = 0.0;
       }
-      tokens.push_back(token);
     }
+    dissat_table_.push_back(std::move(slab_copy));
 
-    // Expected columns (as in your original):
-    // 0: sys_id, 1: address, 2: lat, 3: lon, 4: capacity,
-    // 5: current, 6: optimal, 7: optimal_udf_value, 8...C+8: UDF values
-    if (tokens.size() >= 8) {
-      StationParams sp;
-      sp.sys_id = tokens[0];
-      sp.index_id = station_count;
-      sp.address = tokens[1];
-      sp.coord.latitude = std::stod(tokens[2]);
-      sp.coord.longitude = std::stod(tokens[3]);
-      sp.capacity = std::stoi(tokens[4]);
-      sp.x_current = std::stoi(tokens[5]);
-      sp.x_star = std::stoi(tokens[6]);
-
-      stations_.emplace_back(sp);
-
-      // Load UDF row for this station: indices [8...8 + capacity]
-      std::vector<double> udf_row;
-      udf_row.reserve(static_cast<std::size_t>(sp.capacity) + 1);
-      constexpr std::size_t start = 8;
-      const std::size_t end = start + static_cast<std::size_t>(sp.capacity) + 1;
-      if (tokens.size() < end) {
-        throw std::runtime_error("Insufficient UDF columns for station row: " +
-                                 sp.sys_id);
-      }
-      for (std::size_t i = start; i < end; ++i) {
-        udf_row.push_back(std::stod(tokens[i]));
-      }
-      udf_values_.push_back(std::move(udf_row));
+    // bcrf evaluated at the station's actual b_current (b is state, not a
+    // decision variable, during clustering).
+    if (sp.x_current != sp.x_star) {
+      const auto& my_table = dissat_table_.back();
+      const std::size_t b_idx = static_cast<std::size_t>(sp.b_current);
+      const double v_cur =
+          my_table[static_cast<std::size_t>(sp.x_current)][b_idx];
+      const double v_star =
+          my_table[static_cast<std::size_t>(sp.x_star)][b_idx];
       stations_.back().bcrf =
-          (udf_values_.back()[sp.x_current] - udf_values_.back()[sp.x_star]) /
-          (params_.GetLoadTime() * abs(sp.x_current - sp.x_star));
-      ++station_count;
+          (v_cur - v_star) /
+          (params_.GetLoadTime() *
+           static_cast<double>(std::abs(sp.x_current - sp.x_star)));
     }
   }
-
-  file.close();
 
   fmt::print("Loaded {} stations (incl. depot).\n", stations_.size());
 }
 
 void BikeClusteringProblem::LoadDurationMatrix(
     const std::string& duration_matrix_path) {
-  std::string file_name =
-      fmt::format("{}/duration_matrix.csv", duration_matrix_path);
+  // Tier B-0: path is the same HDF5 file as station_data_path (schema v1).
+  fmt::print("Loading duration matrix from h5: {}\n", duration_matrix_path);
 
-  fmt::print("Loading duration matrix from: {}\n", file_name);
-  std::ifstream file(file_name);
-  if (!file.is_open()) {
-    throw std::runtime_error("Cannot open duration matrix file: " + file_name);
-  }
+  HighFive::File file(duration_matrix_path, HighFive::File::ReadOnly);
 
-  std::string line;
-  std::vector<std::string> csv_column_ids;  // Station IDs in CSV column order
+  std::vector<std::vector<double>> raw_matrix;
+  file.getDataSet("/time_matrix").read(raw_matrix);
 
-  // Header (station IDs) - build mapping from sys_id to CSV column index
-  if (std::getline(file, line)) {
-    std::stringstream ss(line);
-    std::string tok;
-
-    std::getline(ss, tok, ',');  // skip first column (empty or row label)
-    while (std::getline(ss, tok, ',')) {
-      csv_column_ids.push_back(tok);
-    }
-  }
-
-  const int csv_size = static_cast<int>(csv_column_ids.size());
-  fmt::print("Duration matrix CSV has {} columns.\n", csv_size);
-
-  // Create mapping: sys_id -> CSV column index
-  std::unordered_map<std::string, int> sysid_to_csv_idx;
-  for (int i = 0; i < csv_size; ++i) {
-    sysid_to_csv_idx[csv_column_ids[static_cast<std::size_t>(i)]] = i;
-  }
-
-  // Load raw duration matrix from CSV (in CSV order)
-  std::vector<std::vector<double>> raw_matrix(
-      static_cast<std::size_t>(csv_size),
-      std::vector<double>(static_cast<std::size_t>(csv_size), 0.0));
-
-  int row = 0;
-  while (std::getline(file, line) && row < csv_size) {
-    std::stringstream ss(line);
-    std::string tok;
-
-    std::getline(ss, tok, ',');  // skip row id
-
-    int col = 0;
-    while (std::getline(ss, tok, ',') && col < csv_size) {
-      if (tok == "-1") {
-        raw_matrix[static_cast<std::size_t>(row)]
-                  [static_cast<std::size_t>(col)] = -1.0;
-      } else {
-        try {
-          raw_matrix[static_cast<std::size_t>(row)]
-                    [static_cast<std::size_t>(col)] = std::stod(tok);
-        } catch (...) {
-          fmt::print("Warning: invalid duration '{}' at [{},{}], set to -1\n",
-                     tok, row, col);
-          raw_matrix[static_cast<std::size_t>(row)]
-                    [static_cast<std::size_t>(col)] = -1.0;
-        }
-      }
-      ++col;
-    }
-    ++row;
-  }
-  file.close();
-
-  // Now reorder to match station index order
-  // stations_[0] = depot (sys_id = "depot")
-  // stations_[i] for i=1..n has sys_id that we need to map
   const int n = static_cast<int>(stations_.size());  // includes depot
+  const int mat_n = static_cast<int>(raw_matrix.size());
+  if (mat_n < n) {
+    throw std::runtime_error(fmt::format(
+        "time_matrix shape {} too small for {} stations", mat_n, n));
+  }
+
   duration_matrix_.assign(
       static_cast<std::size_t>(n),
       std::vector<double>(static_cast<std::size_t>(n), 0.0));
-
-  // Build mapping: internal index -> CSV index
-  std::vector<int> internal_to_csv(static_cast<std::size_t>(n), -1);
-  int mapped_count = 0;
   for (int i = 0; i < n; ++i) {
-    const std::string& sys_id = stations_[static_cast<std::size_t>(i)].sys_id;
-    auto it = sysid_to_csv_idx.find(sys_id);
-    if (it != sysid_to_csv_idx.end()) {
-      internal_to_csv[static_cast<std::size_t>(i)] = it->second;
-      ++mapped_count;
-    } else {
-      fmt::print(
-          "Warning: Station {} (index {}) not found in duration matrix\n",
-          sys_id, i);
-    }
-  }
-  fmt::print("Mapped {}/{} stations to duration matrix.\n", mapped_count, n);
-
-  // Copy values using the mapping
-  for (int i = 0; i < n; ++i) {
-    const int csv_i = internal_to_csv[static_cast<std::size_t>(i)];
-    if (csv_i < 0) continue;
-
     for (int j = 0; j < n; ++j) {
-      const int csv_j = internal_to_csv[static_cast<std::size_t>(j)];
-      if (csv_j < 0) continue;
-
       duration_matrix_[static_cast<std::size_t>(i)]
                       [static_cast<std::size_t>(j)] =
-                          raw_matrix[static_cast<std::size_t>(csv_i)]
-                                    [static_cast<std::size_t>(csv_j)];
+                          raw_matrix[static_cast<std::size_t>(i)]
+                                    [static_cast<std::size_t>(j)];
     }
   }
 
-  fmt::print("Duration matrix reordered to match station indices. Size: {}\n",
-             n);
-
-  // Keep the original asymmetric matrix for cluster export (BRP needs it)
+  // Keep original asymmetric matrix for cluster export.
   original_duration_matrix_ = duration_matrix_;
 
-  // Symmetrize the duration matrix with the maximum value of the bidirectional
-  // travel time (used only for HGS internals: dissimilarity, ATS, MSS)
+  // Symmetrize with max(d_ij, d_ji) for HGS internals (dissimilarity/ATS/MSS).
   for (int i = 0; i < n; ++i) {
     for (int j = 0; j < n; ++j) {
       duration_matrix_[static_cast<std::size_t>(i)][static_cast<std::size_t>(
@@ -247,6 +174,8 @@ void BikeClusteringProblem::LoadDurationMatrix(
                                          [static_cast<std::size_t>(i)]);
     }
   }
+
+  fmt::print("Duration matrix loaded: {}x{}\n", n, n);
 }
 
 void BikeClusteringProblem::ComputeDissimilarityMatrix() {
@@ -311,10 +240,11 @@ void BikeClusteringProblem::ComputeDissimilarityMatrix() {
       travel_matrix[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)] =
           tij;
 
-      // Potential: non-negative UDF reduction from bilateral transfer i->j
+      // Potential: non-negative UDF reduction from bilateral transfer i->j,
+      // evaluated at each station's actual b_current via the bivariate EUDF.
       const double udf_red = BilateralUdfReduction(
           stations_[static_cast<std::size_t>(i)],
-          stations_[static_cast<std::size_t>(j)], udf_values_);
+          stations_[static_cast<std::size_t>(j)]);
       potential_matrix[static_cast<std::size_t>(i)]
                       [static_cast<std::size_t>(j)] = std::max(udf_red, 0.0);
     }
@@ -448,8 +378,10 @@ void BikeClusteringProblem::LoadData(const std::string& station_data_path,
   // cross-instance contamination when multiple instances run in parallel.
   const std::string cache_dir = "cache";
   const auto path_hash = std::hash<std::string>{}(station_data_path);
+  // edges_v2: scores now use bivariate F(p, b) at the actual b_current
+  // (Tier B, 2026-05). Bumping the filename invalidates pre-Tier-B caches.
   const std::string cache_file = fmt::format(
-      "{}/edges_{}_{:016x}.bin", cache_dir, params_.GetNumOfStations(),
+      "{}/edges_v2_{}_{:016x}.bin", cache_dir, params_.GetNumOfStations(),
       path_hash);
 
   auto start = std::chrono::high_resolution_clock::now();
@@ -474,10 +406,14 @@ void BikeClusteringProblem::LoadData(const std::string& station_data_path,
 
   // Compute edge scores
   fmt::print("Computing edge score cache...\n");
-  auto udf_at = [this](int station_id, int inventory) {
-    return this->UdfAt(station_id, inventory);
+  auto udf_at = [this](int station_id, int p) {
+    return this->UdfAt(station_id, p);
   };
-  edge_score_cache_.Initialize(stations_, udf_at, params_.GetLoadTime());
+  auto udf_at_pb = [this](int station_id, int p, int b) {
+    return this->UdfAt(station_id, p, b);
+  };
+  edge_score_cache_.Initialize(stations_, udf_at, udf_at_pb,
+                               params_.GetLoadTime(), params_.GetRepairTime());
 
   auto end = std::chrono::high_resolution_clock::now();
   double elapsed = std::chrono::duration<double>(end - start).count();
@@ -498,11 +434,24 @@ void BikeClusteringProblem::LoadData(const std::string& station_data_path,
 }
 
 double BikeClusteringProblem::UdfAt(const int station_id,
-                                    const int inventory) const noexcept {
-  assert(station_id >= 0 && station_id < stations_.size());
-  const int cap = stations_[station_id].capacity;
-  assert(inventory >= 0 && inventory <= cap);
-  return udf_values_[station_id][inventory];
+                                    const int p) const noexcept {
+  // 2-arg form: evaluate F at this station's actual b_current.
+  if (station_id == 0) return 0.0;  // depot has no UDF
+  return UdfAt(station_id, p,
+               stations_[static_cast<std::size_t>(station_id)].b_current);
+}
+
+double BikeClusteringProblem::UdfAt(const int station_id, const int p,
+                                    const int b) const noexcept {
+  // 3-arg form: direct (p, b) lookup into the bivariate EUDF table.
+  if (station_id == 0) return 0.0;  // depot stub
+  assert(station_id >= 1 &&
+         station_id < static_cast<int>(dissat_table_.size()));
+  const auto& tbl = dissat_table_[static_cast<std::size_t>(station_id)];
+  assert(p >= 0 && static_cast<std::size_t>(p) < tbl.size());
+  assert(b >= 0 &&
+         static_cast<std::size_t>(b) < tbl[static_cast<std::size_t>(p)].size());
+  return tbl[static_cast<std::size_t>(p)][static_cast<std::size_t>(b)];
 }
 
 double BikeClusteringProblem::GetDissimilarity(const int station_i,
@@ -574,10 +523,11 @@ void BikeClusteringProblem::PrintProblemInfo() const {
 }
 
 double BikeClusteringProblem::BilateralUdfReduction(
-    const Station& station_i, const Station& station_j,
-    const std::vector<std::vector<double>>& udf_values) {
+    const Station& station_i, const Station& station_j) const {
   // Realistic mutual transfer potential from i -> j.
-  // Transfer q = min(surplus_i, deficit_j) bikes and evaluate UDF reduction.
+  // Transfer q = min(surplus_i, deficit_j) usable bikes; broken bikes do
+  // not move (they go to the depot for repair, not station-to-station), so
+  // b_i and b_j stay fixed at their physical values during evaluation.
   const int current_i = station_i.x_current;
   const int current_j = station_j.x_current;
   const int optimal_i = station_i.x_star;
@@ -603,16 +553,13 @@ double BikeClusteringProblem::BilateralUdfReduction(
   assert(current_i_after >= 0 && current_i_after <= cap_i);
   assert(current_j_after >= 0 && current_j_after <= cap_j);
 
+  // Evaluate F at each station's actual broken-bike count.
   const double cur_sum =
-      udf_values[static_cast<std::size_t>(station_i.index_id)]
-                [static_cast<std::size_t>(current_i)] +
-      udf_values[static_cast<std::size_t>(station_j.index_id)]
-                [static_cast<std::size_t>(current_j)];
+      UdfAt(station_i.index_id, current_i, station_i.b_current) +
+      UdfAt(station_j.index_id, current_j, station_j.b_current);
   const double after_sum =
-      udf_values[static_cast<std::size_t>(station_i.index_id)]
-                [static_cast<std::size_t>(current_i_after)] +
-      udf_values[static_cast<std::size_t>(station_j.index_id)]
-                [static_cast<std::size_t>(current_j_after)];
+      UdfAt(station_i.index_id, current_i_after, station_i.b_current) +
+      UdfAt(station_j.index_id, current_j_after, station_j.b_current);
   const double reduction = cur_sum - after_sum;
   return reduction > 0.0 ? reduction : 0.0;
 }

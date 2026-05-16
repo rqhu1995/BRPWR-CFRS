@@ -1,0 +1,170 @@
+\section{Algorithm}\label{sec:algorithm}
+
+The proposed Method~C is a cluster-first route-second (CFRS) decomposition.
+Stage~A partitions the $N$ stations into $K$ clusters using HGS-UC, the
+unified-cluster hybrid genetic search of Paper~2 \TODO{[cite Paper~2]},
+extended in this work with a bivariate UDF-aware evaluation function
+(Section~\ref{sec:eats}). Stage~B solves each per-cluster routing
+sub-instance with HGSADC-SBC, the hybrid genetic search with station-budget
+constrained heuristic of Paper~1 \TODO{[cite Paper~1]}; Stage~B is reused
+without modification. This section describes Stage~A. Most components
+reuse Paper~2 verbatim; the only new content is the Extended Approximate
+Transfer Scheme (E-ATS) of Section~\ref{sec:eats}.
+
+
+\subsection{Solution representation}\label{sec:algo-repr}
+
+Each candidate solution encodes an ordered partition of the station set
+$\Vset$ into $K$ clusters via a giant-tour permutation chromosome together
+with $K\!-\!1$ cluster-boundary markers. The bivariate state
+$(p_i, b_i)$ at each station does not affect the encoding; it enters only
+through the evaluation function. We refer to Paper~2 (Section~\TODO{4.1})
+for the precise encoding and the deterministic Split procedure that recovers
+cluster boundaries from a chromosome.
+
+
+\subsection{Algorithm overview}\label{sec:algo-overview}
+
+HGS-UC's outer loop is unchanged from Paper~2: at each iteration two parents
+are selected by binary tournament, crossed over via PIX
+\TODO{[cite Vidal 2012]}, the offspring is locally improved by Education,
+and inserted into the population subject to the survivor-selection
+fitness-diversity rule. Algorithm~\ref{alg:hgsuc} shows the high-level
+structure for completeness; symbols
+($\mu, \lambda, n_{\mathrm{elite}}, n_{\mathrm{close}}, it_{\mathrm{NI}}$)
+are defined in Table~\ref{tab:tuning-frozen}.
+
+\begin{algorithm}[t]
+\caption{HGS-UC outer loop (unchanged from Paper~2)}
+\label{alg:hgsuc}
+\begin{algorithmic}[1]
+\State Initialize population of size $\mu$ via construction heuristic
+       (Section~\ref{sec:algo-construct})
+\State $it_{\text{noimp}} \gets 0$
+\While{$it_{\text{noimp}} < it_{\mathrm{NI}}$}
+  \State Select two parents $P_1, P_2$ by binary tournament
+  \State $C \gets \text{Crossover}(P_1, P_2)$ \Comment{Section~\ref{sec:algo-cx}}
+  \State $C \gets \text{Education}(C)$ \Comment{Section~\ref{sec:algo-edu}}
+  \State $C \gets \text{ClusterSizeRepair}(C)$ \Comment{Section~\ref{sec:algo-repair}}
+  \State $\text{Evaluate}(C)$ \Comment{E-ATS, Section~\ref{sec:eats}}
+  \State Insert $C$ into population
+  \If{population size $> \mu + \lambda$}
+    \State Survivor selection by fitness-diversity rule (Section~\ref{sec:algo-pop})
+  \EndIf
+  \If{$C$ improves the global best}
+    \State $it_{\text{noimp}} \gets 0$
+  \Else
+    \State $it_{\text{noimp}} \gets it_{\text{noimp}} + 1$
+  \EndIf
+\EndWhile
+\State \Return best individual found
+\end{algorithmic}
+\end{algorithm}
+
+The novel component is the evaluation function. Stage~A's objective
+combines (i) intra-cluster operational time and (ii) a bivariate UDF
+dissimilarity term weighted by~$\alpha$ (Section~\ref{sec:framework}). The
+evaluation must compute these efficiently for thousands of candidate
+clusters per iteration; the Approximate Transfer Scheme (ATS) of Paper~2
+achieved this by precomputing first-marginal UDF reductions $\Delta\udf_i$
+once per individual and assembling cluster scores from cached edge sums.
+Paper~3's E-ATS extends ATS to handle the bivariate $\udfp{p}{b}$ and the
+on-site repair operation that Paper~2's univariate model could not represent.
+
+
+\subsection{Extended Approximate Transfer Scheme}\label{sec:eats}
+
+E-ATS maintains three independent edge-score caches that together describe
+the marginal benefit of every elementary truck or repairer operation a
+station can participate in. We use $\udfp{p}{b}$ for the bivariate UDF
+precomputed per station, $\Delta\udf_i\!=\!\udfp{p_i^*}{b_i}\!-\!\udfp{p_i^0}{b_i}$
+for the first-marginal usable-bike rebalancing benefit at station~$i$, and
+$\loadtime, \reptime$ for the per-bike loading and repair times.
+
+\paragraph{Cache 1 -- usable-transfer edges.}
+For every ordered pair $(i, j)$ with station~$i$ in surplus
+($p_i^0\!>\!p_i^*$) and station~$j$ in deficit ($p_j^0\!<\!p_j^*$), an
+edge score
+\begin{equation}\label{eq:eats-usable}
+  \sigma^{\text{usable}}_{ij}
+  \;=\; \frac{\Delta\udf_i + \Delta\udf_j}{2\,\loadtime}
+\end{equation}
+quantifies the per-second UDF reduction obtained by loading one usable bike
+at~$i$ and unloading it at~$j$. The factor of two in the denominator
+accounts for the truck spending $\loadtime$~s at each end of the transfer.
+
+\paragraph{Cache 2 -- broken-pickup nodes.}
+For every station~$i$ with $b_i\!>\!0$, the score
+\begin{equation}\label{eq:eats-pickup}
+  \sigma^{\text{pickup}}_{i}
+  \;=\; \frac{\udfp{p_i}{b_i} - \udfp{p_i}{b_i\!-\!1}}{2\,\loadtime}
+\end{equation}
+captures the marginal UDF reduction from removing one broken bike at
+station~$i$ (loaded onto the truck and ultimately offloaded at the depot,
+hence the $2\loadtime$ denominator). This term is new in Paper~3: in
+Paper~2's univariate model, $b$ was treated as fixed and broken-pickup
+operations could not be scored.
+
+\paragraph{Cache 3 -- in-place repair nodes.}
+For every station~$i$ with positive deficit, the repair score
+\begin{equation}\label{eq:eats-repair}
+  \sigma^{\text{repair}}_{i}
+  \;=\; \frac{\Delta\udf_i}{\reptime}
+\end{equation}
+quantifies the per-second UDF reduction from converting one broken bike to
+usable on-site (no transport, hence the single $\reptime$ in the
+denominator). The two-fleet specialisation of the model is reflected in the
+denominator: usable-transfer and broken-pickup share the truck's
+$2\loadtime$ time cost, while repair uses the repairer's $\reptime$.
+
+\paragraph{Multi-Station Slot rule (MSS).}
+During cluster construction (Section~\ref{sec:algo-construct}), each
+station is annotated with a slot rule $\in\{$\textsc{kExport},
+\textsc{kImport}, \textsc{kNone}$\}$ along the $p$\=/direction, controlled
+independently of the $b$-direction (broken-pickup vs.\ repair). The MSS
+state lets E-ATS aggregate the per-edge and per-node scores into a single
+cluster-level utility while respecting per-station bike-flow conservation.
+
+\paragraph{Lazy re-evaluation.}
+After the initial cache build, Education's local-search moves invalidate
+only a small subset of edge / node scores. E-ATS re-evaluates these lazily,
+with a $10\%$ tolerance: a cached score is reused if its dependent state
+has not changed by more than $10\%$ since the last re-evaluation. Repair
+acceptances explicitly invalidate the dependent broken-pickup score for
+the same station to prevent double-counting.
+
+\paragraph{Cluster time aggregation.}
+The per-cluster wall-clock budget is computed as
+\begin{equation}\label{eq:cluster-time}
+  T^{\text{cluster}} \;=\; \max\!\left(T^{\text{truck}},\;
+                                 \rho \cdot T^{\text{repairer}}\right),
+\end{equation}
+where $\rho$ is the speed ratio of repairer to truck travel ($\rho\!=\!1.68$
+in this paper, following \TODO{[cite Wu 2021; Fang et al.\ 2019]} via
+Paper~1's Table~5.1).
+
+\TODO{Insert architectural figure: cache state diagram (3 caches feeding
+MSS) + slot rule decision tree.}
+
+
+\subsection{Solution construction}\label{sec:algo-construct}
+\TODO{Brief; reuse Paper~2 (Section~\TODO{4.4}); note that the construction
+heuristic now reads from all three E-ATS caches simultaneously.}
+
+\subsection{Crossover}\label{sec:algo-cx}
+\TODO{Brief; reuse Paper~2 (Section~\TODO{4.5}); PIX unchanged.}
+
+\subsection{Cluster-size repair}\label{sec:algo-repair}
+\TODO{Brief; reuse Paper~2 (Section~\TODO{4.6}); cluster-size bounds
+($60$~--~$150$ stations on $N\!=\!2000$) are enforced by re-balancing
+moves applied after Education.}
+
+\subsection{Education}\label{sec:algo-edu}
+\TODO{Brief; reuse Paper~2 (Section~\TODO{4.7}); the dissimilarity weight
+$\alpha\!=\!0.25$ tuned in Section~\ref{sec:exp-tuning} is the only
+algorithm-level parameter changed from Paper~2's defaults.}
+
+\subsection{Population management}\label{sec:algo-pop}
+\TODO{Brief; reuse Paper~2 (Section~\TODO{4.8}); fitness-diversity
+survivor selection with $n_{\mathrm{elite}}\!=\!8$ and
+$n_{\mathrm{close}}\!=\!3$.}

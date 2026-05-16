@@ -38,6 +38,12 @@ struct AlgorithmConfig {
     // non-reproducible). set -> deterministic seed (required for smoke test
     // and parallel-worker reproducibility).
     std::optional<unsigned> seed = std::nullopt;
+    // Init-phase scaling. Default 4 / false preserves Paper 1's HGSADC-SBC
+    // behavior. For K = ceil(N/25) baseline runs at large N, set
+    // initPopFactor = 1 and skipInitRepair = true to keep init time
+    // tractable.
+    int initPopFactor = 4;
+    bool skipInitRepair = false;
 };
 
 inline double defaultRouteTimeBudgetForSize(int nbStns) {

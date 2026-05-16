@@ -48,4 +48,7 @@ FetchContent_Declare(
 )
 # Prevent GoogleTest from overriding our compiler/linker options
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
-FetchContent_MakeAvailable(googletest) 
+FetchContent_MakeAvailable(googletest)
+
+# HighFive (and HDF5) are fetched once at the paper3 top-level CMakeLists.txt
+# and shared across hgs_euc + hgsadc_sbc subdirectories. See root CMakeLists.

@@ -29,9 +29,11 @@ SolutionEvalResult SolutionEvaluator::Evaluate(const Solution& solution) {
 
   // Sequential cluster evaluation
   const auto* edge_cache = &problem_.GetEdgeScoreCache();
+  // Wrap the 2-arg UdfAt overload explicitly; bind_front can't disambiguate
+  // overloaded member functions.
   const ClusterEvaluator cluster_eval(
       params,
-      std::bind_front(&problem::BikeClusteringProblem::UdfAt, &problem_),
+      [this](int sid, int p) { return problem_.UdfAt(sid, p); },
       edge_cache);
   for (int i = 0; i < num_clusters; i++) {
     cluster_scores[i] = cluster_eval.EvaluateCluster(

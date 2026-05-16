@@ -1,0 +1,40 @@
+\section{Introduction}\label{sec:intro}
+
+%% Outline (mirrors Paper 2 §1, then pivots into Paper 3 contributions):
+%% (1) BSS context, static-vs-dynamic BRP, target audience.
+%% (2) Why deviation-based metrics are not enough -> UDF rationale.
+%% (3) Broken bikes are unavoidable in the real fleet; existing UDF work
+%%     treats them implicitly or not at all (Kaspi et al., 2017 introduced
+%%     bivariate F(p,b); Hu et al., 2025 added an on-site repair fleet).
+%% (4) CFRS scaling literature: Schuijbroek et al. (2017), Forma et al. (2015),
+%%     Lv et al. (2020/22/24), Tian et al. (2020), Liu et al. (2025),
+%%     Li et al. (2025), Huang et al. (2020). Reuse the comparison Table from
+%%     Paper 2; extend the rightmost column to capture broken-bike support.
+%% (5) Gap statement: no CFRS study handles bivariate UDF + on-site repair
+%%     simultaneously at city scale.
+%% (6) Three contributions:
+%%     C1. Extension of the UDF-aware clustering MILP to the bivariate
+%%         (p,b)-state plus three transfer types (usable, broken-pickup, repair).
+%%     C2. End-to-end pipeline: HGS-UC (Stage A) + per-cluster HGSADC-SBC
+%%         (Stage B), with bivariate marginal-score E-ATS evaluation.
+%%     C3. Computational study on N \in {60, 90, 120, 150, 200, 300, 500,
+%%         800, 1000, 2000} comparing three methods (Gurobi, monolithic
+%%         HGSADC-SBC, proposed CFRS) and a Paper~1 §5.4-style cost-effectiveness
+%%         analysis quantifying when the on-site repair fleet pays off.
+%% (7) Roadmap of the remaining sections.
+
+\TODO{Write Section~1 introduction following the outline above.}
+
+\paragraph{Comparison with prior CFRS work.}
+\TODO{Insert extended Table~1 (carry over from Paper~2 paper.md, add columns
+for (i) bivariate UDF and (ii) on-site repair fleet; mark "this paper" row).}
+
+\paragraph{Roadmap.}
+The remainder of this paper is organised as follows.
+Section~\ref{sec:problem} defines the problem and presents the bivariate UDF model.
+Section~\ref{sec:framework} introduces the cluster-first, route-second framework
+extended to broken bikes and on-site repair.
+Section~\ref{sec:algorithm} develops the algorithmic components: an extended
+HGS-UC clustering solver and the per-cluster HGSADC-SBC routing dispatch.
+Section~\ref{sec:experiments} reports the computational study.
+Section~\ref{sec:conclusion} concludes.

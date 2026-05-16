@@ -24,4 +24,13 @@ struct HgsParams {
     int nbIterNoImp = 5000;       // consecutive no-improvement cap
     int itEDU = 40;               // EDU operator repeat-on-improvement count
     double gaTimeLimit = 7200.0;  // GA wall-clock cap, seconds
+
+    // Initial-population scaling. Original HGSADC builds 4*mu individuals per
+    // generateInitialPopulation call and runs up to three local-search passes
+    // per individual to recover feasibility. At fleet sizes proportional to N
+    // (e.g., K = ceil(N/25)), this becomes prohibitively slow. The two flags
+    // below let the caller scale the init phase down for large-K runs without
+    // changing main-GA-loop behaviour.
+    int initPopFactor = 4;          // # init individuals per call = initPopFactor * mu
+    bool skipInitRepair = false;    // if true, init's educateAndRepair runs LS once only
 };

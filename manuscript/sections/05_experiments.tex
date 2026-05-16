@@ -1,0 +1,347 @@
+\section{Computational experiments}\label{sec:experiments}
+
+%% Outline (updated 2026-05-08, scope locked to "Paper 2 level"):
+%% 5.1 Experimental setup
+%% 5.2 Parameter tuning (six-phase HGS-EATS hyperparameters + alpha 21-grid)
+%% 5.3 Three-method benchmark comparison (W2 main table)
+%% 5.4 Sensitivity analysis on problem parameters (Q, T, cluster size, broken
+%%     rate). Descriptive only -- observe + explain, no OR-actionable
+%%     recommendations. Repair-balance + cost-effectiveness side experiments
+%%     archived (results/sensitivity_repair_balance/, results/cost_effectiveness/),
+%%     not in v1 manuscript.
+%% 5.5 Discussion (scaling, limitations).
+
+\subsection{Experimental setup}\label{sec:exp-setup}
+
+\paragraph{Hardware and software.}
+All experiments are run on two workstations: a 13th Gen Intel Core
+i9\=/13900 (32 logical cores, 62~GiB RAM) and a 12th Gen Intel Core
+i9\=/12900 (24 logical cores, 62~GiB RAM), both running Linux with GCC
+$\geq\!13.3$ and Python~$3.13$. Method~A uses Gurobi~$13.0$. The Stage~A
+clustering solver (HGS-UC) and Stage~B routing solver (HGSADC-SBC) are
+implemented in C++20 and exposed to the Python orchestrator via pybind11
+bindings.
+
+\paragraph{Instance set.}
+For network sizes $N\!\leq\!500$ we use the Paper~1 instances
+\TODO{[cite Hu et al.\ 2025]}, which are derived from the
+\TODO{Ho and Szeto (2017)} Citi Bike dataset (asymmetric travel times,
+capacity, and initial inventory per station). For
+$N\!\in\!\{800, 1000, 2000\}$ we generate new instances by sampling
+stations from a $2117$\=/station Citi Bike pool spanning Manhattan and
+Brooklyn, and recompute the asymmetric pairwise travel-time matrix using
+OSRM driving routes. The depot location is held constant across sizes at
+$(40.7466, -73.9434)$ following Paper~2's convention. The bivariate UDF
+table $\udfp{p}{b}$ is precomputed per station using historical Citi Bike
+rental and return rates following the Markov process of
+\TODO{[cite Kaspi et al.\ 2017]}.
+
+\paragraph{Default operational parameters.}
+Unless otherwise stated, every cell uses
+truck capacity $Q\!=\!25$ bikes,
+loading time $\loadtime\!=\!60$~s per bike,
+repair time $\reptime\!=\!300$~s per bike,
+operational time budget $\Tbudget\!=\!7200$~s ($2$~hours),
+one truck per cluster, and one repairer per cluster
+($K$ trucks and $K$ repairers in total at the system level).
+
+\paragraph{Algorithm parameters.}
+Every cell of every experiment uses the frozen Stage~A hyperparameters
+listed in Table~\ref{tab:tuning-frozen} and the default Stage~B
+HGSADC-SBC settings of Paper~1 (subpopulation $\mu\!=\!25$, offspring per
+generation $\lambda\!=\!40$, education iterations $it_{\mathrm{EDU}}\!=\!40$,
+no-improvement iteration cap $5000$, GA wall-clock cap $7200$~s).
+
+\paragraph{Replication and reporting.}
+Each cell is replicated with $20$ independent algorithmic seeds (the
+operational time-budget sweep in Section~\ref{sec:exp-sens-T} uses $40$
+seeds for tighter standard errors). We report mean objective and standard
+error of the mean (SEM) unless otherwise indicated; sample standard
+deviations are reported in tables where space permits.
+
+
+\subsection{Parameter tuning}\label{sec:exp-tuning}
+
+We tune the Stage~A clustering hyperparameters on a smaller calibration
+instance ($N\!=\!200$, $K\!=\!2$) following the six-phase Paper~2 protocol
+(\TODO{cite Paper~2}): $it_{\mathrm{NI}}$, $\mu$, $\lambda$,
+$n_{\mathrm{elite}}$, $n_{\mathrm{close}}$, and the dissimilarity weight
+$\alpha$ are tuned sequentially at $20$ algorithmic seeds per candidate.
+Figure~\ref{fig:tuning-summary} shows the six tuning panels;
+Table~\ref{tab:tuning-frozen} lists the selected values used in every
+subsequent experiment.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.95\linewidth]{figures/fig_tuning_summary.pdf}
+  \caption{Six-phase HGS-EATS hyperparameter tuning at the calibration scale
+           ($N\!=\!200$, $K\!=\!2$, $20$ algo seeds per candidate). Each panel
+           shows mean objective ($\pm$SEM) and mean CPU time vs.\ candidate
+           value; the selected value is circled in red.
+           \TODO{tighten caption with selected values once table is in.}}
+  \label{fig:tuning-summary}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \caption{Frozen Stage~A hyperparameters used in all subsequent experiments.}
+  \label{tab:tuning-frozen}
+  \begin{tabular}{lcc}
+    \toprule
+    Parameter & Symbol & Value \\
+    \midrule
+    No-improvement iteration cap & $it_{\mathrm{NI}}$ & 100 \\
+    Subpopulation size                & $\mu$            & 10 \\
+    Offspring per generation         & $\lambda$        & 50 \\
+    Elite count                       & $n_{\mathrm{elite}}$ & 8 \\
+    Closest-individual count          & $n_{\mathrm{close}}$ & 3 \\
+    Dissimilarity weight              & $\alpha$         & 0.25 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The dissimilarity-weight $\alpha$ controls the trade-off in the Stage~A
+clustering objective between spatial proximity and bivariate UDF
+dissimilarity (Section~\ref{sec:framework}). Because the six-phase tuning
+revealed a non-trivial $\alpha$ landscape, we further validate the choice
+with a fine $21$-point uniform grid (step $0.05$) over $\alpha\!\in\![0,1]$,
+$20$ seeds per grid point, on the calibration instance.
+Figure~\ref{fig:alpha-sens} shows the sweep: the landscape is non-convex
+with several local minima, but the global argmin within the swept range is
+$\alpha\!=\!0.25$, which we adopt. The objective remains within one SEM of
+the optimum across $\alpha\!\in\![0.20, 0.45]$, indicating that the algorithm
+is not pathologically sensitive to small mis-tunings of $\alpha$.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/fig_alpha_sensitivity.pdf}
+  \caption{Dissimilarity weight $\alpha$ sensitivity on the calibration
+           instance ($|V|\!=\!200$, $|K|\!=\!2$, $21$-point uniform grid over
+           $[0, 1]$, $20$ algorithmic seeds per $\alpha$). Adopted value:
+           $\alpha = 0.25$.}
+  \label{fig:alpha-sens}
+\end{figure}
+
+
+\subsection{Three-method benchmark comparison}\label{sec:exp-w2}
+
+We compare three solvers on a common instance set spanning small to
+large network sizes:
+\begin{itemize}
+  \item \textbf{Method~A (Gurobi MILP):} the time-indexed exact formulation
+        from Paper~1 solved with Gurobi under a 2-hour wall-clock cap and
+        a trivial feasible MIP-start.
+  \item \textbf{Method~B (monolithic HGSADC-SBC):} the Paper~1 metaheuristic
+        applied directly to the full network without decomposition (one
+        truck, one repairer treated as a single global routing problem).
+  \item \textbf{Method~C (proposed CFRS):} the cluster-first route-second
+        scheme of Section~\ref{sec:algorithm}: Stage~A produces $K$ clusters
+        with HGS-UC under the bivariate UDF dissimilarity weighted by
+        $\alpha\!=\!0.25$, and Stage~B solves each per-cluster routing
+        sub-instance with HGSADC-SBC in parallel.
+\end{itemize}
+
+Method~A is run on the smallest network sizes ($N\!\in\!\{200, 300\}$) only,
+since the time-indexed MILP becomes intractable beyond this scale; Methods~B
+and~C are run on all sizes $N\!\in\!\{200, 300, 400, 500, 800, 1000, 2000\}$
+with $20$ algorithmic seeds per cell (mean and standard error are reported).
+Table~\ref{tab:w2-main} summarises the comparison.
+
+\begin{table}[t]
+  \centering
+  \caption{Three-method benchmark on the canonical instance set. Method~A
+           is Gurobi's MILP under a $7200$~s wall-clock cap (timeout in all
+           cases shown); $\Delta$ vs.~B is the relative objective change of
+           Method~C vs.\ Method~B (negative is better); the speed-up column
+           is $\overline{T}_B / \overline{T}_C$. Cells marked
+           \textemdash{} indicate sizes where the corresponding solver is
+           intractable.}
+  \label{tab:w2-main}
+  \footnotesize
+  \begin{tabular}{r
+                  S[table-format=4.1]
+                  S[table-format=2.1]
+                  S[table-format=4.1]
+                  S[table-format=3.1]
+                  S[table-format=4.1]
+                  S[table-format=4.1]
+                  S[table-format=3.1]
+                  S[table-format=3.1]
+                  S[table-format=3.1]
+                  S[table-format=2.1]}
+    \toprule
+    & \multicolumn{2}{c}{Method~A (Gurobi)}
+    & \multicolumn{3}{c}{Method~B (monolithic)}
+    & \multicolumn{3}{c}{Method~C (CFRS)}
+    & \multicolumn{2}{c}{$\Delta$ C vs.\ B} \\
+    \cmidrule(lr){2-3} \cmidrule(lr){4-6} \cmidrule(lr){7-9} \cmidrule(lr){10-11}
+    {$N$} & {UB} & {Gap (\%)}
+        & {Mean obj} & {Std} & {Wall (s)}
+        & {Mean obj} & {Std} & {Wall (s)}
+        & {Obj (\%)} & {Speed-up} \\
+    \midrule
+    200  & 1161.0 & 41.6 &  785.4 & 13.7 &    8.9 &  738.8 & 12.2 &  27.9 & {$-5.9$} & 0.3 \\
+    300  & 1414.0 & 89.8 & 1011.5 & 15.5 &   15.2 &  968.6 & 23.6 &  74.2 & {$-4.2$} & 0.2 \\
+    400  & {\textemdash} & {\textemdash} & 1963.9 & 31.2 &   22.0 & 1847.9 & 58.1 &  54.9 & {$-5.9$} & 0.4 \\
+    500  & {\textemdash} & {\textemdash} & 2148.8 & 23.7 &   39.2 & 1936.8 & 54.6 &  64.9 & {$-9.9$} & 0.6 \\
+    800  & {\textemdash} & {\textemdash} & 3238.2 & 28.6 &  103.9 & 2918.3 & 50.2 &  73.0 & {$-9.9$} & 1.4 \\
+    1000 & {\textemdash} & {\textemdash} & 4711.1 & 39.1 &  564.1 & 4253.0 & 54.1 &  82.9 & {$-9.7$} & 6.8 \\
+    2000 & {\textemdash} & {\textemdash} & 8730.9 & 263.7 & 7277.8 & 7420.7 & 100.9 & 142.8 & {$-15.0$} & 51.0 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Three observations stand out.
+
+First, on the smallest sizes where Method~A is feasible, Gurobi terminates at
+the 2-hour cap with very weak optimality gaps ($41.6\%$ at $N\!=\!200$,
+$89.8\%$ at $N\!=\!300$). Method~A's reported upper bounds therefore serve
+as a benchmark rather than a tight reference; both Methods~B and~C produce
+substantially better feasible objectives, with Method~C improving on
+Method~A's UB by $36.4\%$ at $N\!=\!200$ and $31.5\%$ at $N\!=\!300$.
+
+Second, Method~C's objective is consistently lower than Method~B's at every
+size tested, with the relative improvement growing from $-4.2\%$ at
+$N\!=\!300$ to $-15.0\%$ at $N\!=\!2000$. The widening gap reflects that
+decomposition not only reduces the per-cluster routing problem to a tractable
+size, but also lets the GA explore the per-cluster search space more
+thoroughly within the same wall-clock budget than the monolithic GA can on
+the full network.
+
+Third, the wall-clock comparison crosses over between $N\!=\!500$ and
+$N\!=\!800$: below this size, Method~C is slower than Method~B (Stage~A
+clustering and per-cluster GA dispatch overhead are not amortised on small
+networks); above it, Method~C is dramatically faster, reaching a $51\times$
+speed-up at $N\!=\!2000$. Method~B's wall time grows roughly cubically with
+$N$ (from $8.9$~s at $N\!=\!200$ to $7278$~s at $N\!=\!2000$), saturating
+the 2-hour budget and degrading solution quality (note the larger Method~B
+standard deviation at $N\!=\!2000$, $263.7$, vs.\ Method~C's $100.9$, an
+indicator of unconverged GA runs at the upper size). Method~C's wall time
+grows much more slowly because per-cluster sub-instances stay bounded
+($\sim\!100$ stations each) regardless of total $N$.
+
+Together these results confirm the qualitative claim from
+Section~\ref{sec:framework}: at $N\!\geq\!800$, where end-to-end city-scale
+operation is most realistic, Method~C dominates Method~B in both objective
+and wall-clock; at smaller sizes the monolithic solver remains competitive
+in wall-clock (though not in objective).
+
+
+\subsection{Sensitivity analysis on problem parameters}\label{sec:exp-sens}
+
+We test how Method~C's solution quality responds to four operational and
+instance-shape parameters: vehicle capacity~$Q$, operational time
+budget~$\Tbudget$, target cluster size, and broken-bike rate. All sweeps run
+on the canonical $N\!=\!2000$, $K\!=\!20$ instance with default values
+elsewhere ($Q\!=\!25$, $\Tbudget\!=\!7200$~s, target cluster size $100$,
+deficit-relative broken rate as in the base instance). Each sweep uses $20$
+algorithmic seeds per level (the time-budget sweep uses $40$ seeds for tighter
+SEM, see Section~\ref{sec:exp-sens-T}). We report mean objective $\pm$~SEM.
+
+
+\subsubsection{Vehicle capacity}\label{sec:exp-sens-Q}
+
+We sweep $Q\!\in\!\{15, 20, 25, 30, 35\}$ bikes around the default $Q\!=\!25$.
+Figure~\ref{fig:sens-Q} shows mean objective decreasing monotonically from
+$7585$ at $Q\!=\!15$ to $7308$ at $Q\!=\!35$, a total spread of $3.7\%$ across
+the swept range. The marginal benefit diminishes with capacity: $Q\!=\!15
+\!\to\!25$ saves $163$ obj units ($2.2\%$), while $Q\!=\!25\!\to\!35$ saves
+only $114$ ($1.5\%$). At the default $Q\!=\!25$, vehicle capacity is no
+longer a strong binding constraint for the routing solver.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/fig_sensitivity_Q.pdf}
+  \caption{Sensitivity to vehicle capacity~$Q$ ($N\!=\!2000$, $K\!=\!20$,
+           $20$ algo seeds per level). Default $Q\!=\!25$ marked.}
+  \label{fig:sens-Q}
+\end{figure}
+
+
+\subsubsection{Operational time budget}\label{sec:exp-sens-T}
+
+We sweep $\Tbudget\!\in\!\{3600, 5400, 7200, 9000, 10800\}$~s with $40$
+algorithmic seeds per level (vs.\ $20$ elsewhere) to tighten SEM and resolve
+the plateau structure. Figure~\ref{fig:sens-T} shows the lowest mean objective
+at $\Tbudget\!=\!7200$ ($7401\!\pm\!12$); the values at $\Tbudget\!=\!5400$
+($7416\!\pm\!14$, $\approx\!1.1$~SEM) and $\Tbudget\!\geq\!9000$ ($7434$ and
+$7429$, both within $\approx\!2$~SEM of $\Tbudget\!=\!7200$) are
+statistically indistinguishable from the optimum. The plateau at
+$\Tbudget\!\geq\!5400$ indicates that additional operational time beyond
+$\sim\!2$~hours yields no measurable improvement; the solver appears to have
+reached its heuristic ceiling on this instance class.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/fig_sensitivity_T.pdf}
+  \caption{Sensitivity to operational time budget~$\Tbudget$ ($N\!=\!2000$,
+           $K\!=\!20$, $40$ algo seeds per level). Default
+           $\Tbudget\!=\!7200$~s marked.}
+  \label{fig:sens-T}
+\end{figure}
+
+
+\subsubsection{Target cluster size}\label{sec:exp-sens-cs}
+
+The number of clusters $K$ is determined by Stage~A from the target cluster
+size: $K\!\approx\!N\,/\,\text{target}$. We sweep target sizes
+$\{50, 75, 100, 125, 150\}$ stations, yielding $K\!\approx\!\{40, 27, 20, 16,
+14\}$ for $N\!=\!2000$. Figure~\ref{fig:sens-cs} shows mean objective rising
+monotonically from $6054$ at target $50$ to $7988$ at target $150$, a $32\%$
+spread~--- by far the largest sensitivity among the four parameters tested.
+Two compounding effects drive this: (i)~within-cluster routing becomes harder
+as the per-cluster sub-instance grows, since HGSADC-SBC must complete longer
+truck routes within the same operational budget~$\Tbudget$, and (ii)~the
+bivariate UDF aggregation across more stations dilutes the per-cluster
+optimum target inventory~$x_i^*$, increasing residual dissatisfaction.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/fig_sensitivity_cluster_size.pdf}
+  \caption{Sensitivity to target cluster size ($N\!=\!2000$, $K$ varies with
+           target, $20$ algo seeds per level). Default target $100$
+           ($K\!=\!20$) marked.}
+  \label{fig:sens-cs}
+\end{figure}
+
+
+\subsubsection{Broken-bike rate}\label{sec:exp-sens-broken}
+
+We parameterise the broken-bike level by a deficit-relative rate
+$r\!=\!b_i\,/\,\max(0,\, x_i^* - p_i^0)$, where $x_i^*$ is the target usable
+inventory and $p_i^0$ the current usable inventory; broken counts are clipped
+by $b_i\!\leq\!C_i - p_i^0$ to preserve feasibility ($p_i^0 + b_i\!\leq\!C_i$).
+At $r\!=\!0$ no station has broken bikes; at $r\!=\!1$ each station's broken
+count equals its rebalancing deficit; at $r\!=\!2$, double the deficit. We
+sweep $r\!\in\!\{0, 0.25, 0.5, \ldots, 2.0\}$.
+
+Figure~\ref{fig:sens-broken} shows a non-monotone curve with the minimum at
+$r\!=\!0.25$ (mean obj $2818$), and a strong monotonic rise thereafter to
+$8105$ at $r\!=\!2.0$~--- a $2.88\times$ increase. The non-monotonicity at
+$r\!=\!0$ is the salient observation: with no broken bikes anywhere, the
+on-site repair fleet has nothing to do, and the dual-fleet design degenerates
+into an effectively single-fleet operation; the resulting obj of $3337$ is
+$18\%$ higher than the $r\!=\!0.25$ minimum. This pattern reflects the
+specialisation between the two fleets: the truck fleet handles bike
+rebalancing while the repairer fleet handles broken-bike repair on-site;
+when one of the two demand sources vanishes, the corresponding fleet becomes
+inactive, leaving the system unable to leverage the dual-fleet capacity.
+Past $r\!\approx\!0.5$, the repair workload exceeds what the repairer fleet
+can complete within $\Tbudget$, and unrepaired broken bikes drive the
+monotonic objective increase.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/fig_sensitivity_broken.pdf}
+  \caption{Sensitivity to deficit-relative broken-bike rate
+           $r\!=\!b_i\,/\,\max(0,\, x_i^* - p_i^0)$ ($N\!=\!2000$,
+           $K\!=\!20$, $20$ algo seeds per level).}
+  \label{fig:sens-broken}
+\end{figure}
+
+
+\subsection{Discussion}\label{sec:exp-discussion}
+\TODO{Performance scaling (where CFRS pays off, where monolithic is
+competitive); honest limitations (single truck per cluster, no inter-cluster
+swap, time-balance-driven repair-budget assumption, etc.); brief
+forward-looking note about extensions.}

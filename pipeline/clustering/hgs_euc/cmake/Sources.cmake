@@ -23,6 +23,9 @@ file(GLOB BRP_MODEL_SOURCES CONFIGURE_DEPENDS
         # Utility components
         "src/utils/*.cpp"
         "src/utils/*.c"
+
+        # Library API (Tier C-0: pybind11 entry point)
+        "src/api/*.cpp"
 )
 
 # Collect header files separately for IDE visibility (optional)

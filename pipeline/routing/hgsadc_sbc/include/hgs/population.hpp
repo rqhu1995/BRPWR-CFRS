@@ -12,7 +12,7 @@ public:
   double penaltyCoefficient = 100.0;
   Population(Instance &instance);
   void generateInitialPopulation(Params &params);
-  void educateAndRepair(Individual &indiv, Params &params);
+  void educateAndRepair(Individual &indiv, Params &params, bool isInit = false);
   void sizeControl(int subPopMaxSize, Params &params);
   void adjustmentBasedOnProportion(Params &params);
   void diversification(Params &params);

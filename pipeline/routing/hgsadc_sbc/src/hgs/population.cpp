@@ -8,7 +8,8 @@ Population::Population(Instance &instance) : instance(instance) {
 
 void Population::generateInitialPopulation(Params &params) {
     int subPopMaxSize = params.hgs.mu + params.hgs.lambda;
-    for (int i = 0; i < 4 * params.hgs.mu
+    int initPopSize = params.hgs.initPopFactor * params.hgs.mu;
+    for (int i = 0; i < initPopSize
                     && (i == 0 || params.routeTimeBudget == 0
                         || std::chrono::duration_cast<std::chrono::seconds>(
                                std::chrono::high_resolution_clock ::now() - params.startTime)
@@ -17,19 +18,22 @@ void Population::generateInitialPopulation(Params &params) {
         i++) {
         Individual randomIndiv(params, instance);
         // check if the start and end of the truck routes are all 0
-        educateAndRepair(randomIndiv, params);
+        educateAndRepair(randomIndiv, params, /*isInit=*/true);
         if (feasibleSolution.size() >= subPopMaxSize || infeasibleSolution.size() >= subPopMaxSize) {
             sizeControl(subPopMaxSize, params);
         }
     }
 }
 
-void Population::educateAndRepair(Individual &indiv, Params &params) {
+void Population::educateAndRepair(Individual &indiv, Params &params, bool isInit) {
     auto localSearch = LocalSearch(params, instance);
     localSearch.run(indiv);
-    // generate a random number between 0 and 1, if it is less than 0.5, then run
-    // the local search again
     addIndividualToSubpopulation(indiv, params);
+    // If isInit && skipInitRepair, do not run the secondary repair LS passes —
+    // accept whatever the first LS pass produced. The main GA loop will repair
+    // infeasibles during evolution. This is the path used at K = ceil(N/25),
+    // where the secondary LS dominates init time.
+    if (isInit && params.hgs.skipInitRepair) { return; }
     if (!indiv.eval.isFeasible) {
         std::uniform_real_distribution<> dis(0, 1);
         double randomNum = dis(params.ran);

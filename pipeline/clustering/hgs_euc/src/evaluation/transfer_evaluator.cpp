@@ -33,9 +33,14 @@ TransferEvalResult TransferEvaluator::EvaluateTransfers(
 
 double TransferEvaluator::ComputeServiceLoadTime(
     const std::span<const Transfer>& transfers, const double t_load) {
+  // Paper 3: kUsable and kBrokenPickup both contribute 2 q t_load (load + unload).
+  // kRepair uses t_repair on the repairer track; not part of truck load time.
   int64_t total_bikes = 0;
   for (const auto& transfer : transfers) {
-    total_bikes += transfer.quantity;
+    if (transfer.type == core::TransferType::kUsable ||
+        transfer.type == core::TransferType::kBrokenPickup) {
+      total_bikes += transfer.quantity;
+    }
   }
   return 2 * static_cast<double>(total_bikes) * t_load;  // Load + unload time
 }
@@ -44,13 +49,16 @@ double TransferEvaluator::CalculateUdfDropFromTransfers(
     const std::span<const Transfer> transfers,
     const std::span<const Station> stations,
     const std::function<double(int, int)>& udf_at) {
-  // Accumulate inventory deltas per station
+  // Accumulate inventory deltas per station. Tier A: only kUsable updates
+  // (bivariate state change for broken-pickup / repair requires bivariate
+  // udf_at, scheduled for Tier B).
   std::unordered_map<int, int> delta;
   delta.reserve(transfers.size() * 2);
 
   for (const auto& transfer : transfers) {
-    delta[transfer.surplus_station] -= transfer.quantity;
-    delta[transfer.deficit_station] += transfer.quantity;
+    if (transfer.type != core::TransferType::kUsable) continue;
+    delta[transfer.station_a] -= transfer.quantity;
+    delta[transfer.station_b] += transfer.quantity;
   }
 
   double total = 0.0;

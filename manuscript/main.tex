@@ -1,0 +1,71 @@
+%% Paper 3: Cluster-First, Route-Second BRP with Broken Bikes and On-Site Repair
+%% Target: Transportation Research Part E (Elsevier, elsarticle class)
+%%
+%% Build:  make            -> latexmk -pdf -> main.pdf
+%%         make watch      -> latexmk -pdf -pvc (auto-rebuild)
+%%         make clean      -> remove aux files
+%%
+\documentclass[review,12pt,3p]{elsarticle}
+
+\input{preamble}
+
+\journal{Transportation Research Part E}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{Cluster-First, Route-Second Decomposition for the Static Bike Repositioning Problem with Broken Bikes and On-Site Repair}
+
+%% Authors / affiliations: fill in before submission.
+\author[hku]{Runqiu Hu}
+\ead{runquhu@gmail.com}
+
+\author[hku]{W.Y. Szeto\corref{cor1}}
+\ead{ceszeto@hku.hk}
+
+\cortext[cor1]{Corresponding author.}
+
+\affiliation[hku]{
+  organization={Department of Civil Engineering, The University of Hong Kong},
+  city={Pokfulam},
+  country={Hong Kong SAR, China}
+}
+
+\begin{abstract}
+\TODO{Abstract goes here. One paragraph, $\approx$200 words. State (i) the problem
+(static BRP with broken bikes plus an on-site repair fleet, UDF objective),
+(ii) the gap (no existing CFRS work jointly handles bivariate UDF and dual-fleet
+operations at city scale), (iii) what we propose (extended CFRS with a bivariate
+UDF-aware clustering MILP solved by HGS-UC plus a per-cluster HGSADC-SBC routing
+solver), (iv) headline numerical findings (vs.\ Method A Gurobi and Method B
+HGSADC-SBC monolithic, on $N\!=\!60$--$2000$ Citi Bike-derived instances:
+Method~C beats Method~B by $6$--$10\%$ in objective and $10$--$78\times$ in
+wall time on $N\!\geq\!400$, while staying within the $1\%$ Gurobi gap on
+$N\!\leq\!200$), and (v) sensitivity analysis showing the algorithm's
+robustness across operational time budget, vehicle capacity, target cluster
+size, and broken-bike rate.}
+\end{abstract}
+
+\begin{keyword}
+Bike repositioning problem \sep
+Broken bikes \sep
+On-site repair \sep
+User dissatisfaction function \sep
+Cluster-first route-second \sep
+Hybrid genetic search
+\end{keyword}
+
+\end{frontmatter}
+
+\input{sections/01_introduction}
+\input{sections/02_problem}
+\input{sections/03_framework}
+\input{sections/04_algorithm}
+\input{sections/05_experiments}
+\input{sections/06_conclusion}
+
+\bibliographystyle{elsarticle-harv}
+\bibliography{refs}
+
+\end{document}
