@@ -1,6 +1,6 @@
 """Generate Paper 3 tuning summary figures (mirrors Paper 2 Fig 5.1 style).
 
-Outputs to paper3/results/figures/:
+Outputs to paper3/code/results/figures/:
   fig_tuning_summary.{png,pdf}      — 2×3 grid, all 6 phases at Paper 2 grid
   fig_alpha_sensitivity.{png,pdf}   — single panel, 21-alpha 0.05-step sweep
 """
@@ -8,12 +8,21 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import statistics
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 
-ROOT = Path("/home/runqiu/brp-series/paper3/code/results")
+# Resolve paper3/code/results/ relative to this script so the plot can be
+# rerun anywhere the repo lives (e.g. local writing machine vs experiment
+# host). Override via PAPER3_RESULTS env var if needed.
+ROOT = Path(
+    os.environ.get(
+        "PAPER3_RESULTS",
+        Path(__file__).resolve().parents[1] / "results",
+    )
+)
 TUNING_ROOT = ROOT / "tuning_v2_tier_b"
 FIG_DIR = ROOT / "figures"
 FIG_DIR.mkdir(parents=True, exist_ok=True)

@@ -2,11 +2,20 @@
 from __future__ import annotations
 
 import csv
+import os
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 
-ROOT = Path("/home/runqiu/brp-series/paper3/code/results")
+# Resolve paper3/code/results/ relative to this script so the plot can be
+# rerun anywhere the repo lives (e.g. local writing machine vs experiment
+# host). Override via PAPER3_RESULTS env var if needed.
+ROOT = Path(
+    os.environ.get(
+        "PAPER3_RESULTS",
+        Path(__file__).resolve().parents[1] / "results",
+    )
+)
 FIG = ROOT / "figures"
 FIG.mkdir(parents=True, exist_ok=True)
 
