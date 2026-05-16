@@ -1,27 +1,34 @@
 # Paper 3 manuscript (LaTeX)
 
-elsarticle (Elsevier) skeleton for the static BRP with broken bikes and on-site
-repair. Mirrors the section structure of Paper 2 (`BRP-Cluster/paper.md`),
-extended to cover bivariate UDF and dual-fleet operations.
+`elsarticle` (Elsevier) submission skeleton for the static BRP with broken
+bikes and on-site repair. Target: Transportation Research Part E.
+
+This directory is **self-contained**: a writing-only machine can clone the
+repo, ignore `../code/`, and build the PDF here with just a LaTeX
+distribution. Figures and references live as real files inside this tree.
 
 ## Build
 
 ```sh
-make             # latexmk -> main.pdf
-make watch       # auto-rebuild on save
-make clean       # remove aux files (keep main.pdf)
-make distclean   # also remove main.pdf
-make figures     # symlink ../results/figures/*.pdf into ./figures/
+make              # latexmk -> main.pdf
+make watch        # auto-rebuild on save
+make clean        # remove aux artefacts (keep main.pdf)
+make distclean    # also remove main.pdf
+make sync-figures # copy fresh PDFs from ../code/results/figures/ (manual)
 ```
+
+The `sync-figures` target only needs to run when the experiment side has
+produced updated plots; otherwise the existing `figures/*.pdf` are stable.
 
 ## Layout
 
 ```
 manuscript/
-├── main.tex           # entry point (frontmatter + \input each section)
-├── preamble.tex       # packages and \TODO{} / domain shortcuts
-├── refs.bib           # bibliography (seed entries; expand as text fills in)
+├── main.tex          # entry point: frontmatter + \input each section
+├── preamble.tex      # packages, domain shortcuts, \TODO{} macro
+├── refs.bib          # bibliography
 ├── Makefile
+├── main.pdf          # committed so writing machines can preview without rebuild
 ├── sections/
 │   ├── 01_introduction.tex
 │   ├── 02_problem.tex
@@ -29,20 +36,20 @@ manuscript/
 │   ├── 04_algorithm.tex
 │   ├── 05_experiments.tex
 │   └── 06_conclusion.tex
-└── figures/           # symlinks managed by `make figures`
+├── figures/          # real PDF copies (not symlinks) the manuscript embeds
+├── refs/             # literature PDFs cited or directly referenced
+│   ├── Paper1.pdf  Paper2.pdf
+│   ├── multi_vehicle_static_brp.pdf
+│   ├── green_repositioning_brp.pdf
+│   └── kaspi_2017_udf/
+└── docs/             # all project markdown (design, planning, briefings)
 ```
-
-Each section file starts with a comment block outlining the intended content
-and ends with `\TODO{...}` placeholders. Replace the `\TODO{}` blocks as the
-draft is filled in.
 
 ## Conventions
 
-- Notation shortcuts (e.g. `\udfp{p}{b}`, `\loadtime`, `\trucktime`) live in
-  `preamble.tex`. Add new commands there, not inline.
-- Cite Paper 1 as `\citet{hu2025hybrid}` and Paper 2 with its own forthcoming
-  citekey (TBD on submission).
-- Figures live in `../results/figures/` and are symlinked in via
-  `make figures`. Reference them with `figures/fig_<name>.pdf`.
-- `lineno` (line numbers) is on for review; remove from `preamble.tex` before
-  camera-ready.
+- Notation shortcuts (`\udfp{p}{b}`, `\loadtime`, `\trucktime`, …) live in
+  `preamble.tex`. Add new macros there, not inline.
+- Fonts: `newtxtext` + `newtxmath` (Times Roman) loaded in `preamble.tex`.
+- `lineno` (line numbers) is on for review; remove before camera-ready.
+- Figures: drop new PDFs into `figures/` directly, or regenerate on the
+  experiment side and run `make sync-figures`.

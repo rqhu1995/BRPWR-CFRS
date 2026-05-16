@@ -1,19 +1,25 @@
 ## Paper 3 manuscript build.
-##   make           -> latexmk single-shot pdf build
-##   make watch     -> latexmk -pvc (auto-rebuild on save)
-##   make clean     -> remove aux artefacts (keep main.pdf)
-##   make distclean -> remove aux artefacts AND main.pdf
-##   make figures   -> sync ../results/figures into ./figures (symlinks)
+##   make             -> latexmk single-shot pdf build
+##   make watch       -> latexmk -pvc (auto-rebuild on save)
+##   make clean       -> remove aux artefacts (keep main.pdf)
+##   make distclean   -> remove aux artefacts AND main.pdf
+##   make sync-figures -> copy fresh PDFs from ../code/results/figures into ./figures
+##                       (manual: only when experiment output has changed)
+##
+## Figures under ./figures/ are real PDF copies, not symlinks. The manuscript
+## directory is intentionally self-contained so writing-only machines can pull
+## just `manuscript/` and build without `code/`.
 
 MAIN     := main
 LATEXMK  := latexmk -pdf -bibtex -interaction=nonstopmode -halt-on-error -file-line-error
+FIGSRC   := ../code/results/figures
 
-.PHONY: all watch clean distclean figures help
+.PHONY: all watch clean distclean sync-figures help
 
-all: figures
+all:
 	$(LATEXMK) $(MAIN).tex
 
-watch: figures
+watch:
 	$(LATEXMK) -pvc $(MAIN).tex
 
 clean:
@@ -23,17 +29,30 @@ clean:
 distclean: clean
 	rm -f $(MAIN).pdf
 
-figures:
+# Manual sync from the experiment-side figures dir. Only the figures the paper
+# actually uses are listed — to add a new one, drop it here.
+PAPER_FIGS := \
+  fig_alpha_sensitivity.pdf \
+  fig_tuning_summary.pdf \
+  fig_sensitivity_Q.pdf \
+  fig_sensitivity_T.pdf \
+  fig_sensitivity_cluster_size.pdf \
+  fig_sensitivity_broken.pdf
+
+sync-figures:
 	@mkdir -p figures
-	@for f in ../results/figures/*.pdf; do \
-		[ -e "$$f" ] || continue; \
-		ln -sf "../$$f" "figures/$$(basename $$f)"; \
+	@for f in $(PAPER_FIGS); do \
+		if [ -f "$(FIGSRC)/$$f" ]; then \
+			cp "$(FIGSRC)/$$f" "figures/$$f"; \
+			echo "[sync] $$f"; \
+		else \
+			echo "[skip] $(FIGSRC)/$$f not found"; \
+		fi; \
 	done
-	@echo "[figures] symlinked $$(ls figures/*.pdf 2>/dev/null | wc -l) pdf(s)"
 
 help:
-	@echo "make           build main.pdf"
-	@echo "make watch     auto-rebuild on save"
-	@echo "make clean     remove aux files (keep pdf)"
-	@echo "make distclean also remove main.pdf"
-	@echo "make figures   refresh figures/ symlinks from ../results/figures/"
+	@echo "make              build main.pdf"
+	@echo "make watch        auto-rebuild on save"
+	@echo "make clean        remove aux files (keep pdf)"
+	@echo "make distclean    also remove main.pdf"
+	@echo "make sync-figures copy fresh PDFs from ../code/results/figures/ (manual)"

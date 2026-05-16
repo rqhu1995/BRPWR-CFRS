@@ -1,6 +1,19 @@
-# Build artifacts
+# ============================================================================
+# paper3/.gitignore
+# Layout: paper3/code/        runs experiments; large data stays here, NOT pushed
+#         paper3/manuscript/  LaTeX writing + refs/ + docs/, fully pushed
+# Strategy: ignore everything heavy under code/, white-list small summaries
+# and figures that the manuscript embeds.
+# ============================================================================
+
+# ---------- Build artifacts (anywhere in tree) ------------------------------
 build/
 build-*/
+cmake-build-*/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
 *.o
 *.a
 *.so
@@ -12,29 +25,21 @@ build-*/
 *.gch
 *.pch
 *.obj
+*.d
 
-# CMake generated files
-CMakeCache.txt
-CMakeFiles/
-cmake_install.cmake
-compile_commands.json
-cmake-build-*/
-
-# FetchContent / runtime caches
+# ---------- Caches (FetchContent, edge precompute, clangd) ------------------
 .cache/
-cache/
+code/cache/
+code/pipeline/cache/
+code/.cache/
 
-# Results & experiment outputs
-results/
-Solutions/
-eudf_matrices/
-
-# Logs
-logs/
-experiment_logs/
+# ---------- Logs and runtime CSVs -------------------------------------------
+code/logs/
 *.log
+code/hgs_convergence.csv
+code/pipeline/hgs_convergence.csv
 
-# Python
+# ---------- Python ----------------------------------------------------------
 __pycache__/
 *.py[cod]
 *.pyo
@@ -46,31 +51,70 @@ dist/
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
-
-# Virtual environments
 .venv/
 venv/
 env/
 
-# IDE / editor
+# ---------- IDE / editor / AI artifacts -------------------------------------
 .vscode/
 .cursor/
 .idea/
 .vs/
-.cache/
 .clangd
 .clang-format
 *.swp
 *.swo
 *~
 *.user
-
-# AI assistant artifacts
 .specstory/
 .claude/
 .cursorignore
 .cursorindexingignore
 
-# OS-specific
+# ---------- OS junk ---------------------------------------------------------
 .DS_Store
 Thumbs.db
+
+# ---------- Heavy data — never tracked --------------------------------------
+code/data/
+code/dissat/
+code/eudf_matrices/
+code/Solutions/
+
+# ---------- Results: ignore by default, then white-list small writeup ------
+code/results/**
+
+# Re-include directory structure so white-list patterns can reach into them
+!code/results/
+!code/results/*/
+
+# Figures (small PDFs/PNGs that the manuscript embeds via copy)
+!code/results/figures/
+!code/results/figures/**
+
+# Aggregated summaries (table source for §5 and §5.4)
+!code/results/*/summary.csv
+!code/results/*/*_summary.csv
+!code/results/*/aggregated.csv
+!code/results/*/phase_summary.csv
+!code/results/*/alpha_summary.csv
+
+# Tuning protocol has nested phase dirs; allow one extra level
+!code/results/*/phase*/
+!code/results/*/phase*/phase_summary.csv
+
+# ---------- LaTeX byproducts (main.pdf IS tracked) -------------------------
+manuscript/main.aux
+manuscript/main.bbl
+manuscript/main.blg
+manuscript/main.fdb_latexmk
+manuscript/main.fls
+manuscript/main.log
+manuscript/main.out
+manuscript/main.spl
+manuscript/main.synctex.gz
+manuscript/main.toc
+manuscript/main.lof
+manuscript/main.lot
+manuscript/*.aux
+manuscript/sections/*.aux
