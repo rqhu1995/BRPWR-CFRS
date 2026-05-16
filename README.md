@@ -43,7 +43,7 @@ export BRPWR_GUROBI_ROOT=/path/to/brp-series/paper1/BRPWR-Gurobi
 **Writing-only machine (Mac / local)**
 
 ```sh
-git clone git@github.com:rqhu1995/paper3.git
+git clone git@github.com:rqhu1995/brp-paper3.git paper3
 cd paper3/manuscript
 make             # builds main.pdf
 ```
@@ -53,7 +53,7 @@ That is sufficient. No `code/` build needed; figures and refs are tracked.
 **Experiment host (remote / WSL2)**
 
 ```sh
-git clone git@github.com:rqhu1995/paper3.git
+git clone git@github.com:rqhu1995/brp-paper3.git paper3
 cd paper3/code
 
 # Build the C++ pipeline (clang + Ninja, see CMakePresets.json)
