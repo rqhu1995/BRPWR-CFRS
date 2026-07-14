@@ -1,2 +1,0 @@
-add_executable(hgsadc_sbc_smoke hgsadc_sbc_smoke.cpp)
-target_link_libraries(hgsadc_sbc_smoke PRIVATE hgsadc_sbc_lib)

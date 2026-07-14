@@ -1,0 +1,15 @@
+add_executable(hgsadc_sbc_smoke hgsadc_sbc_smoke.cpp)
+target_link_libraries(hgsadc_sbc_smoke PRIVATE hgsadc_sbc_lib)
+add_test(NAME hgsadc_sbc_smoke COMMAND hgsadc_sbc_smoke)
+
+add_executable(edge_score_cache_roundtrip edge_score_cache_roundtrip.cpp)
+target_link_libraries(edge_score_cache_roundtrip PRIVATE BRP-model)
+add_test(NAME edge_score_cache_roundtrip COMMAND edge_score_cache_roundtrip)
+
+add_executable(transfer_evaluator_bivariate transfer_evaluator_bivariate.cpp)
+target_link_libraries(transfer_evaluator_bivariate PRIVATE BRP-model)
+add_test(NAME transfer_evaluator_bivariate COMMAND transfer_evaluator_bivariate)
+
+add_executable(eats_phase1_broken_repair_guard eats_phase1_broken_repair_guard.cpp)
+target_link_libraries(eats_phase1_broken_repair_guard PRIVATE BRP-model)
+add_test(NAME eats_phase1_broken_repair_guard COMMAND eats_phase1_broken_repair_guard)

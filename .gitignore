@@ -1,12 +1,5 @@
-# ============================================================================
-# paper3/.gitignore
-# Layout: paper3/code/        runs experiments; large data stays here, NOT pushed
-#         paper3/manuscript/  LaTeX writing + refs/ + docs/, fully pushed
-# Strategy: ignore everything heavy under code/, white-list small summaries
-# and figures that the manuscript embeds.
-# ============================================================================
-
-# ---------- Build artifacts (anywhere in tree) ------------------------------
+# Build outputs
+/build
 build/
 build-*/
 cmake-build-*/
@@ -21,33 +14,16 @@ compile_commands.json
 *.lib
 *.exe
 *.out
-*.app
 *.gch
 *.pch
 *.obj
 *.d
 
-# ---------- Caches (FetchContent, edge precompute, clangd) ------------------
-.cache/
-code/cache/
-code/pipeline/cache/
-code/.cache/
-
-# ---------- Logs and runtime CSVs -------------------------------------------
-code/logs/
-*.log
-code/hgs_convergence.csv
-code/pipeline/hgs_convergence.csv
-
-# ---------- Python ----------------------------------------------------------
+# Python environments and caches
 __pycache__/
 *.py[cod]
-*.pyo
 *.egg-info/
-*.egg
 dist/
-*.whl
-.eggs/
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
@@ -55,66 +31,52 @@ dist/
 venv/
 env/
 
-# ---------- IDE / editor / AI artifacts -------------------------------------
+# Generated data, caches, logs, and runtime libraries
+.cache/
+cache/
+pipeline/cache/
+data/
+dissat/
+eudf_matrices/
+Solutions/
+lib/
+logs/
+*.log
+hgs_convergence.csv
+pipeline/hgs_convergence.csv
+
+# Results are local by default; retain compact accepted summaries.
+results/**
+!results/
+!results/*/
+!results/README.md
+results/_archive/**
+!results/final_tuning/
+!results/final_tuning/**
+!results/*/summary.csv
+!results/*/*_summary.csv
+!results/*/aggregated.csv
+!results/*/phase_summary.csv
+!results/*/alpha_summary.csv
+!results/*/phase*/
+!results/*/phase*/phase_summary.csv
+
+# Local tools and OS metadata
+.agents/
+.codex/
 .vscode/
 .cursor/
 .idea/
 .vs/
 .clangd
-.clang-format
-*.swp
-*.swo
-*~
-*.user
 .specstory/
 .claude/
 .cursorignore
 .cursorindexingignore
-
-# ---------- OS junk ---------------------------------------------------------
+experiments/_archive/**
 .DS_Store
 Thumbs.db
-
-# ---------- Heavy data — never tracked --------------------------------------
-code/data/
-code/dissat/
-code/eudf_matrices/
-code/Solutions/
-
-# ---------- Results: ignore by default, then white-list small writeup ------
-code/results/**
-
-# Re-include directory structure so white-list patterns can reach into them
-!code/results/
-!code/results/*/
-
-# Figures (small PDFs/PNGs that the manuscript embeds via copy)
-!code/results/figures/
-!code/results/figures/**
-
-# Aggregated summaries (table source for §5 and §5.4)
-!code/results/*/summary.csv
-!code/results/*/*_summary.csv
-!code/results/*/aggregated.csv
-!code/results/*/phase_summary.csv
-!code/results/*/alpha_summary.csv
-
-# Tuning protocol has nested phase dirs; allow one extra level
-!code/results/*/phase*/
-!code/results/*/phase*/phase_summary.csv
-
-# ---------- LaTeX byproducts (main.pdf IS tracked) -------------------------
-manuscript/main.aux
-manuscript/main.bbl
-manuscript/main.blg
-manuscript/main.fdb_latexmk
-manuscript/main.fls
-manuscript/main.log
-manuscript/main.out
-manuscript/main.spl
-manuscript/main.synctex.gz
-manuscript/main.toc
-manuscript/main.lof
-manuscript/main.lot
-manuscript/*.aux
-manuscript/sections/*.aux
+*.swp
+*.swo
+*~
+*.user

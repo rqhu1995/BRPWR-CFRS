@@ -1,0 +1,33 @@
+{
+  "status": "accepted",
+  "created_at": "2026-05-30",
+  "protocol": "fixed_budget_ofat_n60_objective_first_mu15_60",
+  "training_instance": "code/data/small_instances/n60/instance_seed999.h5",
+  "total_budget_sec": 600.0,
+  "algorithm_seeds": 20,
+  "selection_rule": "mean objective, then mean paired rank, then mean wall time",
+  "final_params": {
+    "stage_a_cap_sec": 120.0,
+    "mu": 30,
+    "lambda": 30,
+    "n_elite": 8,
+    "n_close": 7,
+    "alpha": 0.6
+  },
+  "phase_summaries": {
+    "stage_a_cap_sec": "phase_summaries/phase1_stage_a_cap_sec.csv",
+    "mu": "phase_summaries/phase2_mu.csv",
+    "lambda": "phase_summaries/phase3_lambda.csv",
+    "n_elite": "phase_summaries/phase4_n_elite.csv",
+    "n_close": "phase_summaries/phase5_n_close.csv",
+    "alpha": "phase_summaries/phase6_alpha.csv"
+  },
+  "archive_status": "Raw and superseded tuning archives were pruned after final acceptance; compact evidence tables are retained in phase_summaries.",
+  "notes": [
+    "Phase 1 reuses the prior fixed-budget evidence table and selects stage_a_cap_sec=120 under the objective-first rule.",
+    "Phase 2 uses the practical mu candidate range [15, 60] and selects mu=30 from existing 20-seed evidence.",
+    "Phases 3--4 were rerun from mu=30.",
+    "The first n_close pass selected n_close=7 at the old [1, 7] upper endpoint; the range was expanded to [1, 12], after which n_close=7 remained the objective-first winner and is no longer a boundary point.",
+    "Alpha was rerun after the expanded n_close phase and selected alpha=0.6."
+  ]
+}
