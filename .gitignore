@@ -36,6 +36,14 @@ env/
 cache/
 pipeline/cache/
 data/
+!/data/
+/data/*
+!/data/scripts/
+/data/scripts/*
+!/data/scripts/run_method_b.py
+!/data/scripts/stage_a_largeN.ini
+*.h5
+*.hdf5
 dissat/
 eudf_matrices/
 Solutions/
@@ -45,21 +53,15 @@ logs/
 hgs_convergence.csv
 pipeline/hgs_convergence.csv
 
-# Results are local by default; retain compact accepted summaries.
-results/**
-!results/
-!results/*/
-!results/README.md
-results/_archive/**
-!results/final_tuning/
-!results/final_tuning/**
-!results/*/summary.csv
-!results/*/*_summary.csv
-!results/*/aggregated.csv
-!results/*/phase_summary.csv
-!results/*/alpha_summary.csv
-!results/*/phase*/
-!results/*/phase*/phase_summary.csv
+# Experiment outputs and reference data are distributed separately.
+/results/*
+!/results/README.md
+!/results/final_tuning/
+/results/final_tuning/*
+!/results/final_tuning/README.md
+!/results/final_tuning/final_params.json
+!/results/final_tuning/run_plan.md
+/experiments/validation/d1_small_cluster_stability/*.csv
 
 # Local tools and OS metadata
 .agents/

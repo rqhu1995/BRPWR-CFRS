@@ -1,9 +1,9 @@
 # Final tuning
 
 This is the canonical compact record for the Paper 3 Stage A fixed-budget OFAT
-tuning. The accepted parameters are stored in `final_params.json`; compact
-evidence tables are in `phase_summaries/`; the publication figure is in
-`figures/`.
+tuning. The accepted parameters are stored in `final_params.json`. The
+[archived tuning snapshot](https://github.com/rqhu1995/BRPWR-CFRS/tree/94b8ddfb43f92354bc47aec613d0d30c649c7662/results/final_tuning)
+contains the compact evidence tables and publication figure.
 
 Final selected Stage A parameters:
 
@@ -30,5 +30,5 @@ Notes:
 - `n_close = 7` was selected at the old `[1, 7]` endpoint, so the range was
   expanded to `[1, 12]`; `n_close = 7` remained the winner and is no longer a
   boundary point.
-- Raw and superseded tuning archives were deleted after final acceptance. Use
-  this directory as the complete tuning record.
+- Raw and superseded tuning archives were deleted after final acceptance. The archived
+  snapshot holds the complete tuning record.

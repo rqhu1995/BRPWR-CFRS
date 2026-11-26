@@ -46,12 +46,16 @@ driver replaces each initial broken inventory with
 `round(r × max(0, target_usable − current_usable))`, capped at the available
 dock capacity `capacity − current_usable`.
 
-The experiment host holds the full instance suite and raw result directories.
-For a formal rerun, obtain the `data/` directory from the project maintainer,
-including the HDF5 files, `data/scripts/stage_a_largeN.ini`, and
-`data/scripts/run_method_b.py`. The Git checkout includes the
-[accepted tuning parameters and phase summaries](results/final_tuning/) and
-[validation records](experiments/validation/).
+The OneDrive archive [`Paper3-BRPWR-CFRS-Data.zip`](https://1drv.ms/u/c/a3923f0dde9a4535/IQDUIn3sS95dR6fWwCyZyHbyAVHtk2n1Sq4UZ2XAtflILsk) contains the 40 benchmark
+instances, the 60-station calibration instance, and a six-station sample
+under `data/`. Extract the archive at the repository root so `data/` sits
+next to `CMakeLists.txt`.
+The Git repository and the code ZIP include the [Stage A configuration](data/scripts/stage_a_largeN.ini)
+and [Method B single-host driver](data/scripts/run_method_b.py).
+Raw result directories are stored on the experiment host. Earlier tuning
+plots and validation tables are in the [archived code revision](https://github.com/rqhu1995/BRPWR-CFRS/tree/94b8ddfb43f92354bc47aec613d0d30c649c7662).
+[Accepted tuning parameters](results/final_tuning/final_params.json) and
+[validation reports](experiments/validation/) are versioned with the code.
 
 ### HDF5 schema
 
@@ -99,14 +103,11 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build build --parallel
 ```
 
-The example uses the public six-station Paper 1 instance to exercise the data
-reader and the two solvers. The sample output is independent of the Paper 3
-benchmark results.
+The sample `data/smoke/6_1.h5` in the OneDrive data archive comes from the
+public six-station Paper 1 instance. It exercises the data reader and both
+solvers.
 
 ```bash
-git clone --depth 1 https://github.com/rqhu1995/BRPWR-Gurobi.git ../BRPWR-Gurobi
-python scripts/build_instance_h5.py --source paper1 \
-  --from ../BRPWR-Gurobi/resources/datasets/6_1 --to data/smoke/6_1.h5
 python scripts/inspect_h5.py data/smoke/6_1.h5 --ls
 PYTHONPATH=pipeline python -m driver.run_end_to_end \
   --instance "$PWD/data/smoke/6_1.h5" --output-dir results/smoke \
@@ -134,14 +135,22 @@ ctest --test-dir build --output-on-failure -E '^hgsadc_sbc_smoke$'
 build/tests/hgsadc_sbc_smoke data/smoke 6 1
 ```
 
+The sample can also be generated directly from the public source files.
+
+```bash
+git clone --depth 1 https://github.com/rqhu1995/BRPWR-Gurobi.git ../BRPWR-Gurobi
+python scripts/build_instance_h5.py --source paper1 \
+  --from ../BRPWR-Gurobi/resources/datasets/6_1 --to data/smoke/6_1.h5
+```
+
 ## Experiment drivers and results
 
 | Entry point | Experiment and output |
 | --- | --- |
 | [run_gurobi.py](experiments/benchmark_gurobi/run_gurobi.py) | Method A. Supply `--brpwr-root` and `--python` for the external solver checkout and an environment with a full academic or commercial Gurobi license. Writes `result.csv` with bounds and MIP gap and `run.log`. |
-| [orch_method_b.py](experiments/main_comparison/orch_method_b.py) | Method B. Writes `cell_n<N>_inst<S>_algo<A>.csv` for each instance and algorithm seed. |
+| [run_method_b.py](data/scripts/run_method_b.py), [orch_method_b.py](experiments/main_comparison/orch_method_b.py) | Method B. The single-host driver writes to the specified `--csv` path. The batch driver writes `cell_n<N>_inst<S>_algo<A>.csv` for each instance and algorithm seed. |
 | [orch_method_c.py](experiments/main_comparison/orch_method_c.py), [orch_method_c_two_phase.py](experiments/main_comparison/orch_method_c_two_phase.py) | Method C. Runs individual cells or dispatches Stage A and Stage B as separate job batches, then assembles cell summaries. |
-| [fixed_budget_ofat.py](experiments/tuning/fixed_budget_ofat.py), [problem_configs/](experiments/problem_configs/) | Stage A parameter calibration and problem-parameter sweeps. Calibrated values and phase summaries are under [results/final_tuning/](results/final_tuning/). |
+| [fixed_budget_ofat.py](experiments/tuning/fixed_budget_ofat.py), [problem_configs/](experiments/problem_configs/) | Stage A parameter calibration and problem-parameter sweeps. Accepted values are under [results/final_tuning/](results/final_tuning/). |
 | [generate_eatsguard_effective_tables.py](scripts/generate_eatsguard_effective_tables.py) | Reads experiment outputs under `results/final_600s/` and `results/final_600s_eatsguard/`. Writes effective comparison tables and validation checks. |
 
 The baseline operating limits are `Q=25` bikes per truck, `T=7200` seconds

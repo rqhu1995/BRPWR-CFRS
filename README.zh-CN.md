@@ -40,10 +40,15 @@ Tzur（2017）的方法。[Hu 等（2025）](https://doi.org/10.1016/j.tre.2025.
 初始故障车数改为 `round(r × max(0, target_usable − current_usable))`，
 并以剩余车位数 `capacity − current_usable` 为上限。
 
-完整实例及原始实验结果保存在实验服务器。正式复现实验所需的 `data/` 目录由项目
-维护者提供，其中包括 HDF5 实例、`data/scripts/stage_a_largeN.ini` 和
-`data/scripts/run_method_b.py`。Git 仓库内保留
-[定稿参数及分阶段校准汇总](results/final_tuning/)和[验证记录](experiments/validation/)。
+OneDrive 数据包 [`Paper3-BRPWR-CFRS-Data.zip`](https://1drv.ms/u/c/a3923f0dde9a4535/IQDUIn3sS95dR6fWwCyZyHbyAVHtk2n1Sq4UZ2XAtflILsk) 的 `data/` 目录包含 40 个正式对比实例、
+1 个 60 站校准实例及 1 个六站示例。将数据包解压到仓库根目录，使 `data/`
+与 `CMakeLists.txt` 同级。
+Git 仓库和代码压缩包包含[第一阶段配置](data/scripts/stage_a_largeN.ini)
+及[方法 B 单机脚本](data/scripts/run_method_b.py)。
+原始实验结果保存在实验服务器。较早的参数校准图表和验证记录可在
+[归档版本](https://github.com/rqhu1995/BRPWR-CFRS/tree/94b8ddfb43f92354bc47aec613d0d30c649c7662)查看。
+[定稿参数](results/final_tuning/final_params.json)和[验证报告](experiments/validation/)
+随代码做版本管理。
 
 ### HDF5 数据结构
 
@@ -86,13 +91,10 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build build --parallel
 ```
 
-下例使用第一篇公开数据中的六站实例，验证数据读取、聚类及路径求解流程。
-示例输出不属于第三篇正式实验结果。
+OneDrive 数据包内的 `data/smoke/6_1.h5` 取自第一篇公开数据中的六站实例，
+用于验证数据读取、聚类及路径求解流程。
 
 ```bash
-git clone --depth 1 https://github.com/rqhu1995/BRPWR-Gurobi.git ../BRPWR-Gurobi
-python scripts/build_instance_h5.py --source paper1 \
-  --from ../BRPWR-Gurobi/resources/datasets/6_1 --to data/smoke/6_1.h5
 python scripts/inspect_h5.py data/smoke/6_1.h5 --ls
 PYTHONPATH=pipeline python -m driver.run_end_to_end \
   --instance "$PWD/data/smoke/6_1.h5" --output-dir results/smoke \
@@ -117,14 +119,22 @@ ctest --test-dir build --output-on-failure -E '^hgsadc_sbc_smoke$'
 build/tests/hgsadc_sbc_smoke data/smoke 6 1
 ```
 
+六站示例也可由公开源文件直接生成。
+
+```bash
+git clone --depth 1 https://github.com/rqhu1995/BRPWR-Gurobi.git ../BRPWR-Gurobi
+python scripts/build_instance_h5.py --source paper1 \
+  --from ../BRPWR-Gurobi/resources/datasets/6_1 --to data/smoke/6_1.h5
+```
+
 ## 实验入口与结果
 
 | 入口 | 实验与输出 |
 | --- | --- |
 | [run_gurobi.py](experiments/benchmark_gurobi/run_gurobi.py) | 方法 A。用 `--brpwr-root` 和 `--python` 指定外部求解器仓库与 Gurobi 环境的 Python 解释器。正式求解需要无规模限制的学术或商业许可证。输出含上下界和 MIP gap 的 `result.csv` 及 `run.log`。 |
-| [orch_method_b.py](experiments/main_comparison/orch_method_b.py) | 方法 B。每个实例与算法种子的组合对应一个 `cell_n<N>_inst<S>_algo<A>.csv`。 |
+| [run_method_b.py](data/scripts/run_method_b.py)、[orch_method_b.py](experiments/main_comparison/orch_method_b.py) | 方法 B。单机脚本写入 `--csv` 指定的路径。批处理脚本为每个实例与算法种子的组合生成 `cell_n<N>_inst<S>_algo<A>.csv`。 |
 | [orch_method_c.py](experiments/main_comparison/orch_method_c.py)、[orch_method_c_two_phase.py](experiments/main_comparison/orch_method_c_two_phase.py) | 方法 C。可直接求解单个组合，也可分两批调度聚类和路径任务，再合并各组合的结果。 |
-| [fixed_budget_ofat.py](experiments/tuning/fixed_budget_ofat.py)、[problem_configs/](experiments/problem_configs/) | 第一阶段算法参数校准和问题参数实验。定稿参数与各阶段汇总位于 [results/final_tuning/](results/final_tuning/)。 |
+| [fixed_budget_ofat.py](experiments/tuning/fixed_budget_ofat.py)、[problem_configs/](experiments/problem_configs/) | 第一阶段算法参数校准和问题参数实验。定稿参数位于 [results/final_tuning/](results/final_tuning/)。 |
 | [generate_eatsguard_effective_tables.py](scripts/generate_eatsguard_effective_tables.py) | 从 `results/final_600s/` 和 `results/final_600s_eatsguard/` 汇总对比表及校验结果。 |
 
 基准作业参数为每辆调运车容量 `Q=25` 辆、每条路径作业时限 `T=7200` 秒、
